@@ -1,11 +1,10 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, Outlet } from 'react-router';
 import MainLayout from '@/components/layouts/MainLayout';
 import HomePage from '@/service/home/pages/HomePage';
 import StudentListPage from '@/service/student/pages/StudentListPage';
 import StudentDetailPage from '@/service/student/pages/StudentDetailPage';
 import EligmaCalcPage from '@/service/calculator/pages/EligmaCalcPage';
-import CraftingCalcPage from '@/service/calculator/pages/CraftingCalcPage';
 import EventCalcHubPage from '@/service/calculator/pages/EventCalcHubPage';
 import EventCalcDetailPage from '@/service/calculator/pages/EventCalcDetailPage';
 import ReportCalcPage from '@/service/calculator/pages/ReportCalcPage';
@@ -15,20 +14,7 @@ import GuideDetailPage from '@/service/guide/pages/GuideDetailPage';
 import LoginPage from '@/service/auth/pages/LoginPage';
 import SignUpPage from '@/service/auth/pages/SignUpPage';
 import MyPage from '@/service/auth/pages/MyPage';
-import UserManagePage from '@/service/admin/pages/UserManagePage';
-import CategoryManagePage from '@/service/admin/pages/CategoryManagePage';
-import GuideLogPage from '@/service/admin/pages/GuideLogPage';
-import DeletedGuidesPage from '@/service/admin/pages/DeletedGuidesPage';
-import InternalNoticePage from '@/service/admin/pages/InternalNoticePage';
-import InternalCategoryManagePage from '@/service/admin/pages/InternalCategoryManagePage';
 import RerollPage from '@/service/reroll/pages/RerollPage';
-import SecretNoteViewPage from '@/service/secretNote/pages/SecretNoteViewPage';
-import SecretNoteManagePage from '@/service/admin/pages/SecretNoteManagePage';
-import SecretNoteFormPage from '@/service/admin/pages/SecretNoteFormPage';
-import DeletedNotesPage from '@/service/admin/pages/DeletedNotesPage';
-import MeetupManagePage from '@/service/admin/pages/MeetupManagePage';
-import MeetupLedgerPage from '@/service/admin/pages/MeetupLedgerPage';
-import MeetupSettlementViewPage from '@/service/meetup/pages/MeetupSettlementViewPage';
 import CultivationPlannerPage from '@/service/planner/pages/CultivationPlannerPage';
 import PlannerStudentDetailPage from '@/service/planner/pages/PlannerStudentDetailPage';
 import InventoryPage from '@/service/planner/pages/InventoryPage';
@@ -37,8 +23,27 @@ import AdminRoute, { EditorRoute, AuthRoute } from '@/components/guards/AdminRou
 import RouteErrorPage from '@/components/errors/RouteErrorPage';
 import NotFoundPage from '@/components/errors/NotFoundPage';
 
+// ── 지연 로딩 페이지 (PLAN_refactoring_2026-12 1-2, R1 = 무거운 페이지만) ──
+// 메인 번들에서 빼는 것: 제조 계산기 데이터(약 760KB), Tiptap 편집기(가이드 작성 · 비밀 노트), 관리자 · 모임 화면.
+// 이동할 때는 라우터가 startTransition 으로 바꾸므로 새 페이지가 준비될 때까지 이전 화면이 유지되고,
+// 아래 Suspense fallback 은 주소로 바로 들어왔을 때만 보인다. 청크를 못 받으면 RouteErrorPage (배포 직후 옛 탭 → 자동 새로고침).
+const CraftingCalcPage = lazy(() => import('@/service/calculator/pages/CraftingCalcPage'));
 const GuideFormPage = lazy(() => import('@/service/guide/pages/GuideFormPage'));
-const LazyGuideForm = () => <Suspense fallback={<div className="text-center py-12 text-gray-400">로딩 중...</div>}><GuideFormPage /></Suspense>;
+const SecretNoteViewPage = lazy(() => import('@/service/secretNote/pages/SecretNoteViewPage'));
+const SecretNoteManagePage = lazy(() => import('@/service/admin/pages/SecretNoteManagePage'));
+const SecretNoteFormPage = lazy(() => import('@/service/admin/pages/SecretNoteFormPage'));
+const DeletedNotesPage = lazy(() => import('@/service/admin/pages/DeletedNotesPage'));
+const UserManagePage = lazy(() => import('@/service/admin/pages/UserManagePage'));
+const CategoryManagePage = lazy(() => import('@/service/admin/pages/CategoryManagePage'));
+const GuideLogPage = lazy(() => import('@/service/admin/pages/GuideLogPage'));
+const DeletedGuidesPage = lazy(() => import('@/service/admin/pages/DeletedGuidesPage'));
+const InternalNoticePage = lazy(() => import('@/service/admin/pages/InternalNoticePage'));
+const InternalCategoryManagePage = lazy(() => import('@/service/admin/pages/InternalCategoryManagePage'));
+const MeetupManagePage = lazy(() => import('@/service/admin/pages/MeetupManagePage'));
+const MeetupLedgerPage = lazy(() => import('@/service/admin/pages/MeetupLedgerPage'));
+const MeetupSettlementViewPage = lazy(() => import('@/service/meetup/pages/MeetupSettlementViewPage'));
+
+const pageFallback = <div className="text-center py-12 text-gray-400 dark:text-slate-400">불러오는 중...</div>;
 
 export const router = createBrowserRouter([
   {
@@ -48,7 +53,9 @@ export const router = createBrowserRouter([
     errorElement: <RouteErrorPage standalone />,
     children: [
       {
-        // 경로 없는 감싸기 라우트 — 페이지에서 난 오류를 여기서 받아 MainLayout(헤더 · 사이드바) 안에 보여 준다
+        // 경로 없는 감싸기 라우트 — 페이지에서 난 오류를 여기서 받아 MainLayout(헤더 · 사이드바) 안에 보여 준다.
+        // 지연 로딩 페이지의 Suspense 도 여기 하나 (페이지마다 감쌀 필요 없음)
+        element: <Suspense fallback={pageFallback}><Outlet /></Suspense>,
         errorElement: <RouteErrorPage />,
         children: [
           {
@@ -69,7 +76,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'guide/new',
-            element: <EditorRoute><LazyGuideForm /></EditorRoute>,
+            element: <EditorRoute><GuideFormPage /></EditorRoute>,
           },
           {
             path: 'guide/:id',
@@ -77,7 +84,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'guide/:id/edit',
-            element: <EditorRoute><LazyGuideForm /></EditorRoute>,
+            element: <EditorRoute><GuideFormPage /></EditorRoute>,
           },
           {
             path: 'reroll',
