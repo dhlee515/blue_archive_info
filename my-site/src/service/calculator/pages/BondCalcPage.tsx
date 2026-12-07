@@ -89,9 +89,9 @@ export default function BondCalcPage() {
     return () => observer.disconnect();
   }, [loading]);
 
-  // NumberInput 은 max 변경 시 값을 재보정하지 않으므로 현재 랭크 변경 시 여기서 맞춘다.
-  const handleCurrentChange = (n: number) => {
-    setCurrent(n);
+  // NumberInput 은 max 변경 시 값을 재보정하지 않으므로 현재 랭크가 확정되면 여기서 진행 EXP · 목표를 맞춘다.
+  // 입력 중("25" 의 "2")에 맞추면 진행 EXP 가 랭크 2 구간으로 잘려 되돌아오지 않으므로 확정(onCommit) 때만.
+  const handleCurrentCommit = (n: number) => {
     setProgress((p) => clampProgress(n, p));
     setTarget((t) => Math.max(t, n));
   };
@@ -114,14 +114,17 @@ export default function BondCalcPage() {
   );
 
   const result = useMemo(() => {
-    const required = requiredBondExp(current, progress, target);
+    // 현재 랭크 입력 중에는 진행 EXP · 목표가 아직 안 맞춰졌을 수 있으므로 계산에는 보정한 값을 쓴다
+    const effProgress = clampProgress(current, progress);
+    const effTarget = Math.max(target, current);
+    const required = requiredBondExp(current, effProgress, effTarget);
     const held = holdingsExp(gifts, boxes, counts);
     const remaining = Math.max(0, required - held);
     return {
       required,
       held,
       remaining,
-      reach: maxBondFromExp(current, progress, held),
+      reach: maxBondFromExp(current, effProgress, held),
       suggestion: suggestShortfall(remaining, gifts, boxes),
       percent: required <= 0 ? 100 : Math.min(100, Math.floor((held / required) * 100)),
     };
@@ -187,7 +190,8 @@ export default function BondCalcPage() {
                   min={1}
                   max={BOND_MAX_LEVEL}
                   value={current}
-                  onChange={handleCurrentChange}
+                  onChange={setCurrent}
+                  onCommit={handleCurrentCommit}
                   className="w-full p-2 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-pink-500 focus:outline-none dark:bg-slate-700 dark:text-slate-100"
                 />
               </div>

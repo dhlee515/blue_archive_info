@@ -66,6 +66,17 @@ function PotentialTrack({ label, value, onChange }: TrackProps) {
     const target = clamp(raw);
     onChange({ current: Math.min(value.current, target), target });
   };
+  // 숫자 칸: 입력 중에는 자기 값만, 확정 때 상대 칸을 맞춘다 (LevelTargetInput 참고)
+  const onCurrentType = (raw: number) => onChange({ current: clamp(raw), target: value.target });
+  const onTargetType = (raw: number) => onChange({ current: value.current, target: clamp(raw) });
+  const onCurrentCommit = (raw: number) => {
+    const current = clamp(raw);
+    if (value.target < current) onChange({ current, target: current });
+  };
+  const onTargetCommit = (raw: number) => {
+    const target = clamp(raw);
+    if (value.current > target) onChange({ current: target, target });
+  };
 
   return (
     <div>
@@ -88,7 +99,8 @@ function PotentialTrack({ label, value, onChange }: TrackProps) {
             min={0}
             max={POTENTIAL_MAX}
             value={value.current}
-            onChange={onCurrentChange}
+            onChange={onCurrentType}
+            onCommit={onCurrentCommit}
             className="w-12 p-1 text-sm border border-gray-300 dark:border-slate-600 rounded focus:ring-2 focus:ring-blue-500 focus:outline-none dark:bg-slate-700 dark:text-slate-100 text-center"
           />
         </div>
@@ -106,7 +118,8 @@ function PotentialTrack({ label, value, onChange }: TrackProps) {
             min={0}
             max={POTENTIAL_MAX}
             value={value.target}
-            onChange={onTargetChange}
+            onChange={onTargetType}
+            onCommit={onTargetCommit}
             className="w-12 p-1 text-sm border border-gray-300 dark:border-slate-600 rounded focus:ring-2 focus:ring-blue-500 focus:outline-none dark:bg-slate-700 dark:text-slate-100 text-center"
           />
         </div>

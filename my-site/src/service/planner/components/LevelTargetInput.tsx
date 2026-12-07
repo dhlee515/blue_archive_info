@@ -7,6 +7,10 @@ interface Props {
   onChange: (value: LevelRange) => void;
 }
 
+/**
+ * 슬라이더는 바로 확정되므로 현재 ↔ 목표를 즉시 맞추고,
+ * 숫자 칸은 입력 중 중간 값("90" 의 "9")으로 상대 칸이 바뀌지 않게 자기 값만 바꾼 뒤 확정(onCommit) 때 맞춘다.
+ */
 export default function LevelTargetInput({ value, onChange }: Props) {
   const clamp = (n: number) => Math.max(1, Math.min(STUDENT_MAX_LEVEL, n || 1));
 
@@ -32,9 +36,10 @@ export default function LevelTargetInput({ value, onChange }: Props) {
             min={1}
             max={STUDENT_MAX_LEVEL}
             value={value.current}
-            onChange={(n) => {
+            onChange={(n) => onChange({ current: clamp(n), target: value.target })}
+            onCommit={(n) => {
               const current = clamp(n);
-              onChange({ current, target: Math.max(current, value.target) });
+              if (value.target < current) onChange({ current, target: current });
             }}
             className="w-16 p-1.5 text-sm border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none dark:bg-slate-700 dark:text-slate-100 text-center"
           />
@@ -60,9 +65,10 @@ export default function LevelTargetInput({ value, onChange }: Props) {
             min={1}
             max={STUDENT_MAX_LEVEL}
             value={value.target}
-            onChange={(n) => {
+            onChange={(n) => onChange({ current: value.current, target: clamp(n) })}
+            onCommit={(n) => {
               const target = clamp(n);
-              onChange({ current: Math.min(value.current, target), target });
+              if (value.current > target) onChange({ current: target, target });
             }}
             className="w-16 p-1.5 text-sm border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none dark:bg-slate-700 dark:text-slate-100 text-center"
           />

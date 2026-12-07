@@ -42,9 +42,10 @@ export default function BondTargetInput({ value, onChange, memoryLobbyRank }: Pr
               min={1}
               max={BOND_MAX_LEVEL}
               value={value.current}
-              onChange={(n) => {
+              onChange={(n) => onChange({ current: clamp(n), target: value.target })}
+              onCommit={(n) => {
                 const current = clamp(n);
-                onChange({ current, target: Math.max(current, value.target) });
+                if (value.target < current) onChange({ current, target: current });
               }}
               className="w-16 p-1.5 text-sm border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-pink-500 focus:outline-none dark:bg-slate-700 dark:text-slate-100 text-center"
             />
@@ -70,9 +71,10 @@ export default function BondTargetInput({ value, onChange, memoryLobbyRank }: Pr
               min={1}
               max={BOND_MAX_LEVEL}
               value={value.target}
-              onChange={(n) => {
+              onChange={(n) => onChange({ current: value.current, target: clamp(n) })}
+              onCommit={(n) => {
                 const target = clamp(n);
-                onChange({ current: Math.min(value.current, target), target });
+                if (value.current > target) onChange({ current: target, target });
               }}
               className="w-16 p-1.5 text-sm border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-pink-500 focus:outline-none dark:bg-slate-700 dark:text-slate-100 text-center"
             />
