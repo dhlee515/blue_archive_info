@@ -41,8 +41,9 @@ export default function ReportCalcPage() {
     // 보유 EXP 를 N명에게 균등 분배했을 때 각자 도달 가능한 레벨
     const perStudentAvailable = Math.floor(heldExp / n);
     const { level: reachableLevel, leftover } = maxLevelFromExp(current, perStudentAvailable);
+    // 내림 — 반올림하면 99.5% 이상이 부족한데도 "100%" 로 보인다
     const progress =
-      neededExp <= 0 ? 100 : Math.min(100, Math.round((heldExp / neededExp) * 100));
+      neededExp <= 0 ? 100 : Math.min(100, Math.floor((heldExp / neededExp) * 100));
 
     return {
       current,

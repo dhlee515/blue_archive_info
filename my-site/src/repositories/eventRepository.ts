@@ -1,4 +1,5 @@
 import type { EventConfig } from '@/types/event';
+import { todayKst } from '@/utils/date';
 
 // Vite의 import.meta.glob으로 src/data/events 폴더의 모든 JSON 파일을 자동 로드
 // 새 이벤트 JSON을 추가하면 코드 수정 없이 자동 인식됨
@@ -19,15 +20,15 @@ export class EventRepository {
     return ALL_EVENTS.find((e) => e.id === id) ?? null;
   }
 
-  /** 진행 중인 이벤트만 조회 (오늘 날짜 기준) */
+  /** 진행 중인 이벤트만 조회 (한국 시간 기준 오늘) */
   static async getActiveEvents(): Promise<EventConfig[]> {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayKst();
     return ALL_EVENTS.filter((e) => e.startDate <= today && today <= e.endDate);
   }
 
   /** 종료된 이벤트만 조회 */
   static async getEndedEvents(): Promise<EventConfig[]> {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayKst();
     return ALL_EVENTS.filter((e) => e.endDate < today);
   }
 }

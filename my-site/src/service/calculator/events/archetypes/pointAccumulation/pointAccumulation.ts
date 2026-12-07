@@ -1,5 +1,7 @@
 // 포인트 누적형 이벤트 — 순수 계산 함수
 
+import { addDays, daysBetween, todayKst } from '@/utils/date';
+
 export interface PointAccumulationInput {
   /** 현재 보유 포인트 */
   currentPoints: number;
@@ -7,8 +9,10 @@ export interface PointAccumulationInput {
   dailyAverage: number;
   /** 목표 포인트 */
   targetPoints: number;
-  /** 종료일 (ISO) */
+  /** 종료일 'YYYY-MM-DD' (한국 시간 기준 그날까지) */
   endDate: string;
+  /** 오늘 'YYYY-MM-DD' — 생략하면 한국 시간 기준 오늘 (테스트용 주입) */
+  today?: string;
 }
 
 export interface PointAccumulationResult {
@@ -26,30 +30,26 @@ export interface PointAccumulationResult {
 
 export function calcPointAccumulation(input: PointAccumulationInput): PointAccumulationResult {
   const { currentPoints, dailyAverage, targetPoints, endDate } = input;
+  const today = input.today ?? todayKst();
 
   const remainingPoints = Math.max(0, targetPoints - currentPoints);
 
-  // 남은 일수 계산 (오늘 포함, 종료일까지)
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const end = new Date(endDate);
-  end.setHours(0, 0, 0, 0);
-  const msPerDay = 1000 * 60 * 60 * 24;
-  const daysLeft = Math.max(0, Math.ceil((end.getTime() - today.getTime()) / msPerDay) + 1);
+  // 남은 일수 (오늘 포함, 종료일까지)
+  const daysLeft = Math.max(0, daysBetween(today, endDate) + 1);
 
   const dailyRequired = daysLeft > 0 ? Math.ceil(remainingPoints / daysLeft) : remainingPoints;
 
-  const canAchieve = dailyAverage > 0 && dailyAverage * daysLeft >= remainingPoints;
+  // 이미 달성했으면 평균과 무관하게 가능
+  const canAchieve =
+    remainingPoints === 0 || (dailyAverage > 0 && dailyAverage * daysLeft >= remainingPoints);
 
-  // 예상 도달일 (일일 평균이 0보다 클 때만)
+  // 예상 도달일 — 오늘도 하루로 세므로(daysLeft 와 같은 기준) 하루치면 오늘, 이틀치면 내일
   let expectedDate: string | null = null;
   if (remainingPoints === 0) {
-    expectedDate = today.toISOString().slice(0, 10);
+    expectedDate = today;
   } else if (dailyAverage > 0) {
     const daysNeeded = Math.ceil(remainingPoints / dailyAverage);
-    const expected = new Date(today);
-    expected.setDate(expected.getDate() + daysNeeded);
-    expectedDate = expected.toISOString().slice(0, 10);
+    expectedDate = addDays(today, daysNeeded - 1);
   }
 
   return {

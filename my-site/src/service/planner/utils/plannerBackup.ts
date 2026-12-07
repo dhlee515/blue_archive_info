@@ -6,6 +6,7 @@
 
 import type { InventoryMap, PlannerTargets } from '@/types/planner';
 import type { PlannerRepo } from './plannerRepoFactory';
+import { todayKst } from '@/utils/date';
 
 export const BACKUP_VERSION = 1;
 
@@ -42,7 +43,7 @@ export async function exportBackup(repo: PlannerRepo): Promise<void> {
 
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
-  const date = new Date().toISOString().slice(0, 10);
+  const date = todayKst();
 
   const a = document.createElement('a');
   a.href = url;
