@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { Check, Loader2, Search, X, ScanLine, Save } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { isTauri } from '@/lib/runtime';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import type { InventoryMap } from '@/types/planner';
 import { buildInventoryCatalog, elephIdsWithHoldings } from '../utils/inventoryCatalog';
 import { getMaterialInfo } from '../utils/materialInfo';
@@ -89,16 +90,8 @@ export default function InventoryPage() {
     return () => clearTimeout(timer);
   }, [status]);
 
-  // 저장 안 된 변경이 있는 채로 페이지 떠나기 시도 시 브라우저 경고
-  useEffect(() => {
-    if (!isDirty) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [isDirty]);
+  // 저장 안 한 보유량이 있으면 새로고침 · 탭 닫기 · 앱 안 이동을 확인
+  useUnsavedChangesGuard(isDirty);
 
   const catalog = useMemo(
     () => buildInventoryCatalog(equipmentData, studentsData, itemsData, elephIds),

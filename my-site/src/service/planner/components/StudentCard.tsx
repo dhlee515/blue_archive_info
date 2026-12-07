@@ -3,6 +3,7 @@ import { X, Check, Loader2, Save } from 'lucide-react';
 import type { SchaleDBStudent } from '@/types/schaledb';
 import type { PlannerStudent, PlannerTargets, GearRange, WeaponRange, WeaponStarRange, LevelRange, EquipmentTiers, SkillsRange, PotentialsRange, BondRange } from '@/types/planner';
 import { studentIconUrl } from '@/lib/schaledbImage';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { WEAPON_PART_SERIES, getBonusSeriesIdsFor } from '../utils/expConversion';
 import { getWeaponMaxLevelForStar, getWeaponMinLevelForStar } from '../utils/tables/weaponLevel';
 import LevelTargetInput from './LevelTargetInput';
@@ -68,16 +69,8 @@ export default function StudentCard({ plannerStudent, student, onSaveTargets, on
     return () => clearTimeout(timer);
   }, [status]);
 
-  // 저장 안 된 변경이 있는 채로 페이지 떠나기 시도 시 브라우저 경고
-  useEffect(() => {
-    if (!isDirty) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [isDirty]);
+  // 저장 안 한 목표가 있으면 새로고침 · 탭 닫기 · 앱 안 이동을 확인 (이 카드는 상세 페이지에 하나뿐 — blocker 는 화면당 하나)
+  useUnsavedChangesGuard(isDirty);
 
   const handleLevelChange = (level: LevelRange) => {
     setTargets((t) => ({ ...t, level }));

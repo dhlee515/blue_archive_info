@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router';
 import { ArrowLeft, RotateCcw } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
+import { DISCARD_UNSAVED_STATE } from '@/hooks/useUnsavedChangesGuard';
 import type { SchaleDBStudent } from '@/types/schaledb';
 import type { InventoryMap, PlannerStudent, PlannerTargets } from '@/types/planner';
 import { aggregateAllWithBond, computeDeficit } from '../utils/cultivationCalculator';
@@ -77,7 +78,8 @@ export default function PlannerStudentDetailPage() {
     if (!confirm('플래너에서 이 학생을 제거하시겠습니까?')) return;
     try {
       await repo.removeStudent(plannerStudent.id);
-      navigate('/planner/cultivation');
+      // 제거를 확인받았으니 카드의 저장 안 한 목표는 버린다 (이탈 경고를 한 번 더 띄우지 않게)
+      navigate('/planner/cultivation', { state: DISCARD_UNSAVED_STATE });
     } catch (e) {
       console.error(e);
       alert('학생 제거에 실패했습니다.');

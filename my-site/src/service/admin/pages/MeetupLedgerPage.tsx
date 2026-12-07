@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useBlocker, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { AlertTriangle, ArrowLeft, Check, Copy, Plus, RefreshCw, Trash2, UserCog, UserPlus } from 'lucide-react';
 import {
   TREASURY,
@@ -99,26 +100,8 @@ export default function MeetupLedgerPage() {
     );
   }, [ledger, data, title, startDate, endDate, treasurerIds]);
 
-  // 이탈 경고: 새로고침 / 탭 닫기
-  useEffect(() => {
-    if (!isDirty) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [isDirty]);
-
-  // 이탈 경고: 앱 내 라우터 이동
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => isDirty && currentLocation.pathname !== nextLocation.pathname,
-  );
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return;
-    if (confirm('저장하지 않은 변경이 있습니다. 페이지를 나가시겠습니까?')) blocker.proceed();
-    else blocker.reset();
-  }, [blocker]);
+  // 이탈 경고: 새로고침 · 탭 닫기 · 앱 안 이동
+  useUnsavedChangesGuard(isDirty);
 
   useEffect(() => {
     if (!savedFlash) return;
