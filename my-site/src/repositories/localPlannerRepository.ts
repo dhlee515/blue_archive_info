@@ -77,7 +77,12 @@ export class LocalPlannerRepository {
   ): Promise<void> {
     const state = await readState();
     const idx = state.students.findIndex((s) => s.id === id);
-    if (idx === -1) return;
+    if (idx === -1) {
+      throw new AppError(
+        '이 학생이 다른 곳에서 삭제되었거나 바뀌었습니다. 새로고침한 뒤 다시 시도해 주세요.',
+        'NOT_FOUND',
+      );
+    }
     const s = state.students[idx];
     state.students[idx] = {
       ...s,
@@ -95,22 +100,34 @@ export class LocalPlannerRepository {
   }
 
   /**
-   * 모든 학생을 삭제하고 새 학생 목록으로 교체합니다 (import 용).
+   * 학생 목록을 주어진 목록으로 교체합니다 (백업 가져오기 · 클라우드 → 로컬 다운로드).
+   * 클라우드 구현과 맞춰, 이미 있는 학생은 id 를 유지하고 목표 · 순서만 덮어씁니다.
    */
   static async replaceStudents(
     students: Array<{ studentId: number; targets: PlannerTargets; sortOrder: number }>,
   ): Promise<void> {
     const state = await readState();
     const t = now();
-    state.students = students.map((s) => ({
-      id: newId(),
-      userId: LOCAL_USER_ID,
-      studentId: s.studentId,
-      targets: s.targets,
-      sortOrder: s.sortOrder,
-      createdAt: t,
-      updatedAt: t,
-    }));
+    const prevByStudent = new Map(state.students.map((s) => [s.studentId, s]));
+    const seen = new Set<number>();
+    state.students = students
+      .filter((s) => {
+        if (seen.has(s.studentId)) return false;
+        seen.add(s.studentId);
+        return true;
+      })
+      .map((s) => {
+        const prev = prevByStudent.get(s.studentId);
+        return {
+          id: prev?.id ?? newId(),
+          userId: LOCAL_USER_ID,
+          studentId: s.studentId,
+          targets: s.targets,
+          sortOrder: s.sortOrder,
+          createdAt: prev?.createdAt ?? t,
+          updatedAt: t,
+        };
+      });
     await writeState(state);
   }
 

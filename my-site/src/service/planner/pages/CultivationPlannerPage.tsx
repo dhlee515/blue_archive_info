@@ -23,6 +23,7 @@ import type { InventoryMap, PlannerStudent, PlannerTargets } from '@/types/plann
 import { aggregateAllWithBond, computeDeficit } from '../utils/cultivationCalculator';
 import { enrichInventoryWithSyntheticTotals } from '../utils/expConversion';
 import { getPlannerRepo } from '../utils/plannerRepoFactory';
+import { usePlannerReloadKey } from '../utils/plannerEvents';
 import { EMPTY_GAME_DATA, loadCommonFavorTags, loadPlannerGameData } from '../utils/plannerGameData';
 import AddStudentModal from '../components/AddStudentModal';
 import BackupButtons from '../components/BackupButtons';
@@ -36,6 +37,8 @@ export default function CultivationPlannerPage() {
   const user = useAuthStore((s) => s.user);
   const repo = useMemo(() => getPlannerRepo(user?.id ?? null), [user?.id]);
   const isGuest = !user;
+  // 동기화로 이 화면의 저장소가 교체되면 다시 불러온다
+  const reloadKey = usePlannerReloadKey(isGuest ? 'local' : 'cloud');
 
   const [plannerStudents, setPlannerStudents] = useState<PlannerStudent[]>([]);
   const [gameData, setGameData] = useState(EMPTY_GAME_DATA);
@@ -72,7 +75,7 @@ export default function CultivationPlannerPage() {
     return () => {
       mounted = false;
     };
-  }, [repo]);
+  }, [repo, reloadKey]);
 
   const handleAdd = async (studentId: number) => {
     try {
@@ -178,7 +181,7 @@ export default function CultivationPlannerPage() {
           repo={repo}
           disabled={loading}
           onAfterImport={async (backup) => {
-            // 학생 row 는 새 id 로 발급되므로 다시 fetch.
+            // 새로 들어온 학생은 새 id 를 받고 빠진 학생은 지워지므로 다시 fetch.
             const fresh = await repo.getStudents();
             setPlannerStudents(fresh);
             setInventory(backup.inventory);

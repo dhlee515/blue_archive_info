@@ -7,6 +7,7 @@ import type { InventoryMap, PlannerStudent, PlannerTargets } from '@/types/plann
 import { aggregateAllWithBond, computeDeficit } from '../utils/cultivationCalculator';
 import { enrichInventoryWithSyntheticTotals } from '../utils/expConversion';
 import { getPlannerRepo } from '../utils/plannerRepoFactory';
+import { usePlannerReloadKey } from '../utils/plannerEvents';
 import { EMPTY_GAME_DATA, loadCommonFavorTags, loadPlannerGameData } from '../utils/plannerGameData';
 import StudentCard from '../components/StudentCard';
 import DeficitPanel from '../components/DeficitPanel';
@@ -20,6 +21,8 @@ export default function PlannerStudentDetailPage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const repo = useMemo(() => getPlannerRepo(user?.id ?? null), [user?.id]);
+  // 동기화로 이 화면의 저장소가 교체되면 다시 불러오고 StudentCard 도 새로 마운트한다
+  const reloadKey = usePlannerReloadKey(user ? 'cloud' : 'local');
 
   const [gameData, setGameData] = useState(EMPTY_GAME_DATA);
   const { students: studentsData, items: itemsData, equipment: equipmentData } = gameData;
@@ -48,7 +51,7 @@ export default function PlannerStudentDetailPage() {
         setInventory(inv);
         const found = list.find((p) => p.id === plannerStudentId) ?? null;
         setPlannerStudent(found);
-        if (!found) setError('해당 학생을 플래너에서 찾을 수 없습니다.');
+        setError(found ? null : '해당 학생을 플래너에서 찾을 수 없습니다.');
       } catch (e) {
         console.error(e);
         if (mounted) setError('데이터를 불러오지 못했습니다.');
@@ -59,7 +62,7 @@ export default function PlannerStudentDetailPage() {
     return () => {
       mounted = false;
     };
-  }, [plannerStudentId, repo]);
+  }, [plannerStudentId, repo, reloadKey]);
 
   const handleSaveTargets = useCallback(
     async (id: string, targets: PlannerTargets) => {
@@ -90,7 +93,7 @@ export default function PlannerStudentDetailPage() {
       setResetKey((k) => k + 1);
     } catch (e) {
       console.error(e);
-      alert('초기화에 실패했습니다.');
+      alert(e instanceof Error ? e.message : '초기화에 실패했습니다.');
     }
   };
 
@@ -144,7 +147,7 @@ export default function PlannerStudentDetailPage() {
       ) : (
         <>
           <StudentCard
-            key={resetKey}
+            key={`${resetKey}-${reloadKey}`}
             plannerStudent={plannerStudent}
             student={student}
             onSaveTargets={handleSaveTargets}

@@ -57,6 +57,7 @@ export default function StudentCard({ plannerStudent, student, onSaveTargets, on
     } catch (e) {
       console.error('플래너 저장 실패:', e);
       setStatus('idle');
+      alert(e instanceof Error ? e.message : '저장에 실패했습니다.');
     }
   };
 

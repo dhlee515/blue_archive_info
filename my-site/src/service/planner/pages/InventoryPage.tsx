@@ -7,6 +7,7 @@ import type { InventoryMap } from '@/types/planner';
 import { buildInventoryCatalog } from '../utils/inventoryCatalog';
 import { getMaterialInfo } from '../utils/materialInfo';
 import { getPlannerRepo } from '../utils/plannerRepoFactory';
+import { usePlannerReloadKey } from '../utils/plannerEvents';
 import { EMPTY_GAME_DATA, loadPlannerGameData } from '../utils/plannerGameData';
 import BackupButtons from '../components/BackupButtons';
 import InventoryItemRow from '../components/InventoryItemRow';
@@ -18,6 +19,8 @@ export default function InventoryPage() {
   const user = useAuthStore((s) => s.user);
   const repo = useMemo(() => getPlannerRepo(user?.id ?? null), [user?.id]);
   const isGuest = !user;
+  // 동기화로 이 화면의 저장소가 교체되면 다시 불러온다 (저장 안 한 입력은 버림 — 옛 사본으로 덮어쓰지 않게)
+  const reloadKey = usePlannerReloadKey(isGuest ? 'local' : 'cloud');
 
   const [gameData, setGameData] = useState(EMPTY_GAME_DATA);
   const { students: studentsData, items: itemsData, equipment: equipmentData } = gameData;
@@ -53,7 +56,7 @@ export default function InventoryPage() {
     return () => {
       mounted = false;
     };
-  }, [repo]);
+  }, [repo, reloadKey]);
 
   const isDirty = inventory !== savedRef.current;
 

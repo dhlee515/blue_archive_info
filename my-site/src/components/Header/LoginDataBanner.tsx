@@ -3,6 +3,7 @@ import { Info, X } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { getLocalCounts, type SyncCounts } from '@/lib/sync';
 import SyncDialog from '@/service/planner/components/SyncDialog';
+import { usePlannerReloadKey } from '@/service/planner/utils/plannerEvents';
 
 /**
  * 로그인 직후, 로컬에 플래너/재화 데이터가 남아있다면 안내하는 비-모달 배너.
@@ -15,6 +16,8 @@ export default function LoginDataBanner() {
   const [counts, setCounts] = useState<SyncCounts | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
+  // 동기화 · 초기화로 로컬이 바뀌면 개수를 다시 센다
+  const localReloadKey = usePlannerReloadKey('local');
 
   useEffect(() => {
     let cancelled = false;
@@ -38,10 +41,12 @@ export default function LoginDataBanner() {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, localReloadKey]);
 
-  if (!user || dismissed || !counts) return null;
-  if (counts.students === 0 && counts.inventory === 0) return null;
+  // 다이얼로그는 배너가 사라져도(예: 로컬 초기화로 개수 0) 결과 문구를 볼 수 있게 계속 띄운다
+  const dialog = syncOpen ? <SyncDialog onClose={() => setSyncOpen(false)} /> : null;
+  if (!user || dismissed || !counts) return dialog;
+  if (counts.students === 0 && counts.inventory === 0) return dialog;
 
   const handleDismiss = () => {
     sessionStorage.setItem(`sync.banner.dismissed.${user.id}`, '1');
@@ -74,7 +79,7 @@ export default function LoginDataBanner() {
           </button>
         </div>
       </div>
-      {syncOpen && <SyncDialog onClose={() => setSyncOpen(false)} />}
+      {dialog}
     </>
   );
 }
