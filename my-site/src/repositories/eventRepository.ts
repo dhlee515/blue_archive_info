@@ -10,11 +10,6 @@ const eventModules = import.meta.glob<{ default: EventConfig }>('@/data/events/*
 const ALL_EVENTS: EventConfig[] = Object.values(eventModules).map((mod) => mod.default);
 
 export class EventRepository {
-  /** 모든 이벤트 목록 (종료일 내림차순) */
-  static async getAllEvents(): Promise<EventConfig[]> {
-    return [...ALL_EVENTS].sort((a, b) => b.endDate.localeCompare(a.endDate));
-  }
-
   /** ID로 단일 이벤트 조회 */
   static async getEventById(id: string): Promise<EventConfig | null> {
     return ALL_EVENTS.find((e) => e.id === id) ?? null;

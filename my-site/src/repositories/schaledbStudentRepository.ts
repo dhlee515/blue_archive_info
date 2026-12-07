@@ -59,12 +59,6 @@ export class SchaleDBStudentRepository {
     if (!found) return null;
     return mapToStudentDetail(found, localization?.BuffName ?? {});
   }
-
-  /** 전체 학생 수 */
-  static async getStudentCount(): Promise<number> {
-    const raw = await fetchSchaleDB<SchaleDBStudentMap>('students');
-    return Object.keys(raw).length;
-  }
 }
 
 // --- 매핑 함수 ---

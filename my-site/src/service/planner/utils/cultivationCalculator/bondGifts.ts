@@ -1,6 +1,6 @@
 // 인연랭크 (Bond) — 선물 권장 + 매칭 배수.
 //
-// SchaleDB 의 `ExpValue × min(matchingCount, 3) + 1` 공식 사용.
+// SchaleDB 의 `ExpValue × (min(matchingCount, 3) + 1)` 공식 사용 (배수 1~4).
 // 인연 EXP 누적 테이블은 ../tables/bondExp.
 
 import type { SchaleDBItem, SchaleDBStudent } from '@/types/schaledb';
@@ -9,7 +9,7 @@ import { CUMULATIVE_BOND_EXP } from '../tables/bondExp';
 
 /**
  * 인연랭크 `current → target` 누적 EXP.
- * SchaleDB 의 `ExpValue × min(matchingCount, 3) + 1` 공식과 함께 사용.
+ * SchaleDB 의 `ExpValue × (min(matchingCount, 3) + 1)` 공식과 함께 사용.
  */
 export function calculateBondExp(current: number, target: number): number {
   const max = CUMULATIVE_BOND_EXP.length - 1;

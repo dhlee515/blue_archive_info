@@ -12,9 +12,6 @@
 
 import weaponLevelData from '@/data/planner/weapon_level.json';
 
-/** 고유무기 최대 레벨 (KR / Global = 60, JP = 50) */
-export const WEAPON_MAX_LEVEL: number = weaponLevelData.maxLevel;
-
 /**
  * 성급별 레벨 상한.
  * 인덱스 = 성급(1~4), 0은 placeholder.
@@ -67,14 +64,4 @@ export function getWeaponMinLevelForStar(weaponStar: number): number {
   if (weaponStar < 5) return 0;
   if (weaponStar === 5) return 1;
   return WEAPON_STAR_MAX_LEVELS[weaponStar - 5] ?? 0;
-}
-
-/**
- * 다음 전무 성급으로 진입 가능한지.
- * 학생 본체 성급(1~4)은 레벨 무관, 전무 1~4성(5~8)은 현재 성급의 max 레벨 도달이 조건.
- */
-export function canAdvanceWeaponStar(weaponStar: number, currentLevel: number): boolean {
-  if (weaponStar >= 8) return false;
-  if (weaponStar < 5) return true;
-  return currentLevel >= getWeaponMaxLevelForStar(weaponStar);
 }

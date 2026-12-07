@@ -32,16 +32,4 @@ export class CraftingRepository {
   static async getThirdNodeItems(): Promise<CraftingItem[]> {
     return thirdNodeItems as CraftingItem[];
   }
-
-  /**
-   * 특정 티어, 특정 노드명에 해당하는 아이템 목록을 가져옵니다.
-   */
-  static async getItemsByNodeName(tier: 1 | 2 | 3, nodeName: string): Promise<CraftingItem[]> {
-    const itemsMap: Record<number, CraftingItem[]> = {
-      1: firstNodeItems as CraftingItem[],
-      2: secondNodeItems as CraftingItem[],
-      3: thirdNodeItems as CraftingItem[],
-    };
-    return itemsMap[tier].filter((item) => item.nodename === nodeName);
-  }
 }
