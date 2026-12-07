@@ -45,8 +45,11 @@ const PERIOD_CANDIDATES = 6;
 /** 셀 종횡비 ratio = w/h. 게임 인벤토리는 보통 정사각형 ± 30% */
 const MIN_ASPECT = 0.7;
 const MAX_ASPECT = 1.4;
-/** harmonic 검증: P 가 진짜 주기면 2P 위치에서도 ac peak (또는 strong 값) 가 있어야 함 */
-const HARMONIC_CHECK_MIN_RATIO = 0.5; // ac[2P] / ac[P] 이 이 비율 이상이어야 진짜 P
+/**
+ * harmonic 검증: P 가 진짜 주기면 2P 위치에서도 ac peak (또는 strong 값) 가 있어야 함.
+ * 지금은 쓰지 않는다 — OCR 보류(2026-06) 중이라 지우지 않고 export 로 남김 (noUnusedLocals 통과용, PLAN_refactoring_2026-12 R3)
+ */
+export const HARMONIC_CHECK_MIN_RATIO = 0.5; // ac[2P] / ac[P] 이 이 비율 이상이어야 진짜 P
 
 function rgbToS(r: number, g: number, b: number): number {
   const max = Math.max(r, g, b);
@@ -239,7 +242,8 @@ interface PeriodAttempt {
   totalCandidates: number;
 }
 
-function buildGridForPeriod(
+/** 지금은 쓰지 않는다 — OCR 보류 중이라 지우지 않고 export 로 남김 (noUnusedLocals 통과용, PLAN_refactoring_2026-12 R3) */
+export function buildGridForPeriod(
   rgba: Uint8Array | Uint8ClampedArray,
   w: number,
   h: number,

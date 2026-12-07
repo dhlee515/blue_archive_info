@@ -56,7 +56,7 @@ export default function RichTextEditor({ content, onChange, onImageUpload, expan
       attributes: {
         class: 'tiptap-editor',
       },
-      handleDrop: (view, event, _slice, moved) => {
+      handleDrop: (_view, event, _slice, moved) => {
         if (moved || !onImageUploadRef.current) return false;
         const files = event.dataTransfer?.files;
         if (!files?.length) return false;
