@@ -1,6 +1,7 @@
 import type { InventoryMap, PlannerStudent, PlannerTargets } from '@/types/planner';
 import { supabase } from '@/lib/supabase';
 import { AppError } from '@/utils/AppError';
+import { normalizeTargets } from '@/service/planner/utils/plannerTargets';
 
 export class PlannerRepository {
   /**
@@ -183,7 +184,8 @@ export class PlannerRepository {
       id: row.id as string,
       userId: row.user_id as string,
       studentId: row.student_id as number,
-      targets: (row.targets as PlannerTargets) ?? { level: { current: 1, target: 1 } },
+      // DB 기본값 targets = '{}' 등 모양이 틀린 값도 화면 · 계산기가 깨지지 않게 정규화
+      targets: normalizeTargets(row.targets),
       sortOrder: (row.sort_order as number) ?? 0,
       createdAt: row.created_at as string,
       updatedAt: row.updated_at as string,

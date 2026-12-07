@@ -8,9 +8,12 @@
 import type { InventoryMap, PlannerStudent, PlannerTargets } from '@/types/planner';
 import { AppError } from '@/utils/AppError';
 import { newId } from '@/utils/id';
-import { kvstore } from '@/lib/kvstore';
+import { kvstore, KVCorruptError } from '@/lib/kvstore';
+import { normalizeTargets } from '@/service/planner/utils/plannerTargets';
 
 const STORAGE_KEY = 'planner.local.v1';
+/** 손상된 원본을 옮겨 두는 키 접두사 — 뒤에 보관 시각이 붙는다 */
+const CORRUPT_KEY_PREFIX = `${STORAGE_KEY}.corrupt.`;
 const LOCAL_USER_ID = '__local__';
 
 interface LocalState {
@@ -18,20 +21,78 @@ interface LocalState {
   inventory: InventoryMap;
 }
 
+const empty = (): LocalState => ({ students: [], inventory: {} });
+
+// 손상 데이터 안내 — 저장소가 화면에 직접 알리지 않고, 화면(LocalDataNoticeBanner)이 구독한다
+let corruptBackupKey: string | null = null;
+/** 이미 보관 처리한(또는 처리 중인) 손상 원본 */
+let quarantinedRaw: string | null = null;
+const corruptListeners = new Set<(key: string | null) => void>();
+const setCorruptBackupKey = (key: string | null) => {
+  corruptBackupKey = key;
+  corruptListeners.forEach((fn) => fn(key));
+};
+
+/** 저장된 학생 항목 정규화 — 쓸 수 없는 항목(id · studentId 없음)은 빼고, targets 는 모양을 맞춘다 */
+function normalizeStudents(raw: unknown): PlannerStudent[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PlannerStudent[] = [];
+  raw.forEach((item, idx) => {
+    if (typeof item !== 'object' || item === null) return;
+    const s = item as Record<string, unknown>;
+    if (typeof s.id !== 'string' || typeof s.studentId !== 'number') return;
+    out.push({
+      id: s.id,
+      userId: LOCAL_USER_ID,
+      studentId: s.studentId,
+      targets: normalizeTargets(s.targets),
+      sortOrder: typeof s.sortOrder === 'number' ? s.sortOrder : idx,
+      createdAt: typeof s.createdAt === 'string' ? s.createdAt : '',
+      updatedAt: typeof s.updatedAt === 'string' ? s.updatedAt : '',
+    });
+  });
+  return out;
+}
+
+/**
+ * 로컬 상태 읽기.
+ * - 값 없음 → 빈 상태
+ * - 손상(JSON 아님) → 원본 문자열을 `planner.local.v1.corrupt.<시각>` 에 옮기고 원래 키를 비운 뒤 빈 상태 + 안내.
+ *   예전에는 손상을 빈 데이터로 취급해, 다음 추가 · 저장이 원본을 그대로 덮어썼다.
+ * - 그 밖의 읽기 오류(Tauri 저장소 · IPC 등) → 오류. 빈 데이터로 착각해 덮어쓰지 않게 쓰기도 함께 실패한다.
+ */
 async function readState(): Promise<LocalState> {
+  let parsed: Partial<LocalState> | null;
   try {
-    const parsed = await kvstore.get<Partial<LocalState>>(STORAGE_KEY);
-    if (!parsed) return { students: [], inventory: {} };
-    return {
-      students: Array.isArray(parsed.students) ? parsed.students : [],
-      inventory:
-        parsed.inventory && typeof parsed.inventory === 'object'
-          ? (parsed.inventory as InventoryMap)
-          : {},
-    };
-  } catch {
-    return { students: [], inventory: {} };
+    parsed = await kvstore.get<Partial<LocalState>>(STORAGE_KEY);
+  } catch (e) {
+    if (e instanceof KVCorruptError) {
+      // 학생 · 인벤토리를 동시에 읽는 화면이 많아 같은 손상본을 두 번 보관하지 않게 한다
+      if (quarantinedRaw === e.raw) return empty();
+      quarantinedRaw = e.raw;
+      const backupKey = CORRUPT_KEY_PREFIX + new Date().toISOString();
+      try {
+        await kvstore.set(backupKey, e.raw);
+        await kvstore.remove(STORAGE_KEY);
+      } catch (err) {
+        // 보관이 실패하면(용량 등) 원본을 지우지 않고 오류로 끝낸다 — 다음 읽기에서 다시 시도
+        quarantinedRaw = null;
+        throw new AppError('손상된 플래너 데이터를 보관하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.', 'API_ERROR', err);
+      }
+      console.error(`로컬 플래너 데이터가 손상되어 원본을 ${backupKey} 에 보관했습니다.`);
+      setCorruptBackupKey(backupKey);
+      return empty();
+    }
+    throw new AppError('브라우저에 저장된 플래너 데이터를 읽지 못했습니다.', 'API_ERROR', e);
   }
+  if (!parsed || typeof parsed !== 'object') return empty();
+  return {
+    students: normalizeStudents(parsed.students),
+    inventory:
+      parsed.inventory && typeof parsed.inventory === 'object'
+        ? (parsed.inventory as InventoryMap)
+        : {},
+  };
 }
 
 async function writeState(state: LocalState): Promise<void> {
@@ -41,6 +102,23 @@ async function writeState(state: LocalState): Promise<void> {
 const now = () => new Date().toISOString();
 
 export class LocalPlannerRepository {
+  /** 손상된 로컬 데이터를 옮겨 둔 키 (안내용). 없으면 null */
+  static getCorruptBackupKey(): string | null {
+    return corruptBackupKey;
+  }
+
+  /** 손상 안내 변화 구독 — 해제 함수를 돌려준다 */
+  static subscribeCorruption(fn: (key: string | null) => void): () => void {
+    corruptListeners.add(fn);
+    return () => {
+      corruptListeners.delete(fn);
+    };
+  }
+
+  static dismissCorruptNotice(): void {
+    setCorruptBackupKey(null);
+  }
+
   static async getStudents(): Promise<PlannerStudent[]> {
     const state = await readState();
     return [...state.students].sort((a, b) => a.sortOrder - b.sortOrder);

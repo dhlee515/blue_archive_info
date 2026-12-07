@@ -7,6 +7,7 @@
 import type { InventoryMap, PlannerTargets } from '@/types/planner';
 import type { PlannerRepo } from './plannerRepoFactory';
 import { todayKst } from '@/utils/date';
+import { normalizeTargets } from './plannerTargets';
 
 export const BACKUP_VERSION = 1;
 
@@ -96,10 +97,11 @@ export function parseBackup(text: string): PlannerBackup {
     }
     seenIds.add(s.studentId);
 
-    const targets = s.targets as PlannerTargets | undefined;
-    if (!targets || typeof targets !== 'object' || !targets.level) {
+    if (typeof s.targets !== 'object' || s.targets === null || Array.isArray(s.targets)) {
       throw new Error(`학생 ${s.studentId} 의 targets 가 올바르지 않습니다.`);
     }
+    // 빠지거나 틀린 칸은 기본값으로 — 예전에는 level 존재만 봐서 level: {} 나 skills 일부 누락이 플래너 화면을 깨뜨렸다
+    const targets = normalizeTargets(s.targets);
 
     students.push({
       studentId: s.studentId,
