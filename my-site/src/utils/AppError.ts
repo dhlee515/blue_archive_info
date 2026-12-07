@@ -30,3 +30,16 @@ export class AppError extends Error {
 export function errorMessage(error: unknown, fallback: string): string {
   return error instanceof AppError ? error.message : fallback;
 }
+
+/**
+ * "없음"(NOT_FOUND)만 null 로 바꾼다 — 화면이 "찾을 수 없음" 을 따로 보여 줄 때.
+ * 다른 오류(네트워크 · 서버)는 그대로 던져 불러오기 실패로 보이게 한다 (예전에는 `.catch(() => null)` 로 모두 "없음" 이 됐다).
+ */
+export async function nullIfNotFound<T>(promise: Promise<T>): Promise<T | null> {
+  try {
+    return await promise;
+  } catch (e) {
+    if (e instanceof AppError && e.code === 'NOT_FOUND') return null;
+    throw e;
+  }
+}
