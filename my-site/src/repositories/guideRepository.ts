@@ -2,7 +2,7 @@ import type { Guide, GuideFormData, GuideLog } from '@/types/guide';
 import { supabase } from '@/lib/supabase';
 import { AppError } from '@/utils/AppError';
 import { encodeContent, decodeContent } from '@/utils/contentCodec';
-import { restInsert, restUpdate } from '@/lib/supabaseRest';
+import { restInsert, restUpdate, restUpdateCount } from '@/lib/supabaseRest';
 import { ImageRepository } from '@/repositories/imageRepository';
 
 export class GuideRepository {
@@ -69,14 +69,20 @@ export class GuideRepository {
       imageUrl = await ImageRepository.upload(formData.imageFile);
     }
 
-    await restInsert('guides', {
-      title: formData.title,
-      category_id: formData.categoryId,
-      content: encodeContent(formData.content),
-      image_url: imageUrl,
-      author_id: userId,
-      is_internal: formData.isInternal,
-    }, '가이드 작성에 실패했습니다.');
+    try {
+      await restInsert('guides', {
+        title: formData.title,
+        category_id: formData.categoryId,
+        content: encodeContent(formData.content),
+        image_url: imageUrl,
+        author_id: userId,
+        is_internal: formData.isInternal,
+      }, '가이드 작성에 실패했습니다.');
+    } catch (error) {
+      // 서버가 거절한 경우(AppError)만 방금 올린 썸네일을 지운다. 네트워크 오류는 실제로 들어갔을 수도 있어 남겨 둔다
+      if (imageUrl && error instanceof AppError) await ImageRepository.deleteByUrl(imageUrl);
+      throw error;
+    }
 
     // insert 후 방금 생성된 글의 id 조회
     const { data: latest } = await supabase
@@ -96,28 +102,43 @@ export class GuideRepository {
 
   /**
    * 가이드를 수정합니다.
+   * 썸네일 순서: 새 파일 업로드 → 행 수정 → 수정된 행이 확인되면 옛 파일 삭제.
+   * (예전에는 옛 파일을 먼저 지워서 업로드 · 수정이 실패하면 글이 지워진 이미지를 가리켰다)
    */
   static async updateGuide(id: string, formData: GuideFormData, userId: string): Promise<Guide> {
     const existing = await GuideRepository.getGuideById(id);
 
     let imageUrl = existing.imageUrl;
+    let uploadedUrl: string | null = null;
     if (formData.imageFile) {
-      if (existing.imageUrl) {
-        await ImageRepository.deleteByUrl(existing.imageUrl);
-      }
-      imageUrl = await ImageRepository.upload(formData.imageFile);
+      uploadedUrl = await ImageRepository.upload(formData.imageFile);
+      imageUrl = uploadedUrl;
     } else if (formData.removeImage && existing.imageUrl) {
-      await ImageRepository.deleteByUrl(existing.imageUrl);
       imageUrl = null;
     }
 
-    await restUpdate('guides', {
-      title: formData.title,
-      category_id: formData.categoryId,
-      content: encodeContent(formData.content),
-      image_url: imageUrl,
-      is_internal: formData.isInternal,
-    }, `id=eq.${id}`, '가이드 수정에 실패했습니다.');
+    let updated: number;
+    try {
+      updated = await restUpdateCount('guides', {
+        title: formData.title,
+        category_id: formData.categoryId,
+        content: encodeContent(formData.content),
+        image_url: imageUrl,
+        is_internal: formData.isInternal,
+      }, `id=eq.${id}`, '가이드 수정에 실패했습니다.');
+    } catch (error) {
+      // 서버가 거절한 경우(AppError)만 새 파일을 지운다. 네트워크 오류는 실제로 반영됐을 수도 있어 남겨 둔다
+      if (uploadedUrl && error instanceof AppError) await ImageRepository.deleteByUrl(uploadedUrl);
+      throw error;
+    }
+    if (updated === 0) {
+      // 권한(RLS) 등으로 반영되지 않음 — 어느 파일이 쓰이는지 확실하지 않으므로 아무것도 지우지 않는다
+      throw new AppError('가이드를 수정하지 못했습니다. 글이 삭제되었거나 수정 권한이 없습니다.', 'NOT_FOUND');
+    }
+
+    if (existing.imageUrl && existing.imageUrl !== imageUrl) {
+      await ImageRepository.deleteByUrl(existing.imageUrl);
+    }
 
     await GuideRepository.insertLog(id, userId, 'update');
 

@@ -116,7 +116,7 @@ export default function GuideFormPage() {
       }
     } catch (error) {
       console.error('Failed to save guide:', error);
-      alert(error instanceof AppError && error.code === 'VALIDATION' ? error.message : '저장에 실패했습니다.');
+      alert(error instanceof AppError && (error.code === 'VALIDATION' || error.code === 'NOT_FOUND') ? error.message : '저장에 실패했습니다.');
     } finally {
       setLoading(false);
     }
