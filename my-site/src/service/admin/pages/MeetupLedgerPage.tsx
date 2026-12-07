@@ -183,9 +183,27 @@ export default function MeetupLedgerPage() {
     // 기존 이벤트에는 자동으로 참석 (빠진 사람만 저장하므로 따로 할 일 없음)
     update((d) => ({ ...d, participants: [...d.participants, ...added] }));
   };
+  /**
+   * hub 모드에서 정산 완료로 표시된 사람 수(◉ 제외). 완료 기록은 그때 ◉ 기준의 금액이라, ◉ 를 바꾸면
+   * 완료 송금의 받는 사람이 새 ◉ 로 바뀌고 차액 · 통장 잔액도 새 ◉ 기준으로 다시 계산된다 (계산 방식은 그대로)
+   */
+  const settledMarks =
+    result.transferMode === 'hub'
+      ? data.participants.filter((p) => p.id !== data.treasurerId && p.settledAmount !== null).length
+      : 0;
+  const confirmTreasurerChange = () =>
+    settledMarks === 0 ||
+    confirm(
+      `정산 완료로 표시된 사람이 ${settledMarks}명 있습니다.\n` +
+        '◉ 정산 총무를 바꾸면 이미 완료한 송금의 받는 사람이 새 총무로 표시되고, 차액도 새 총무 기준으로 다시 계산됩니다.\n계속할까요?',
+    );
+
   /** 총무 임명 (최고 관리자). 참가자가 아닌 총무는 참가자로 추가하고, 정산 총무가 총무가 아니게 되면 첫 총무로 바꾼다 */
   const applyTreasurers = (members: UserProfile[]) => {
     const ids = members.map((m) => m.id);
+    const current = data.participants.find((p) => p.id === data.treasurerId);
+    const settlementTreasurerMoves = !!current && !(current.userId && ids.includes(current.userId));
+    if (settlementTreasurerMoves && !confirmTreasurerChange()) return;
     setTreasurerIds(ids);
     const missing = members.filter((m) => !data.participants.some((p) => p.userId === m.id));
     if (missing.length > 0) addMembers(missing);
@@ -539,7 +557,10 @@ export default function MeetupLedgerPage() {
                         name="treasurer"
                         checked={data.treasurerId === p.id}
                         disabled={treasurerIds.length === 0 && !isAdmin}
-                        onChange={() => update((d) => ({ ...d, treasurerId: p.id }))}
+                        onChange={() => {
+                          if (data.treasurerId === p.id || !confirmTreasurerChange()) return;
+                          update((d) => ({ ...d, treasurerId: p.id }));
+                        }}
                       />
                       정산
                     </label>
@@ -824,6 +845,7 @@ export default function MeetupLedgerPage() {
           treasurers
           title="총무 지정"
           initialSelected={treasurerIds}
+          nameOf={(uid) => data.participants.find((p) => p.userId === uid)?.name ?? '(알 수 없음)'}
           addedUserIds={new Set()}
           onClose={() => setShowTreasurerPicker(false)}
           onAdd={applyTreasurers}
