@@ -1,7 +1,7 @@
 # 구조 정리 계획 (2026-12)
 
 > 근거: 2026-12-07 구조 점검 (코드 직접 읽기 + 프로덕션 빌드 · 소스맵 측정)
-> 작성: 2026-12-07 · 상태: **1단계 완료(main 반영 2026-12-07), 2단계 완료(main 반영 2026-12-07 — 테스트 81개 · 사용하지 않는 변수 검사), 3단계 완료(main 반영 2026-12-07), 4단계 완료(main 반영 2026-12-07), 5단계 완료(main 반영 2026-12-07) — 계획 전체 완료.** 결과 요약은 §3.6 §2 결정은 모두 추천안(2026-12-07 사용자 결정)
+> 작성: 2026-12-07 · 상태: **1단계 완료(main 반영 2026-12-07), 2단계 완료(main 반영 2026-12-07 — 테스트 81개 · 사용하지 않는 변수 검사), 3단계 완료(main 반영 2026-12-07), 4단계 완료(main 반영 2026-12-07), 5단계 완료(main 반영 2026-12-07). 2차 점검 6 · 7단계는 §7 — 6단계 진행 중.** 결과 요약은 §3.6 §2 결정은 모두 추천안(2026-12-07 사용자 결정)
 > 이전 리팩토링: [PLAN_refactoring.md](PLAN_refactoring.md) (2026-06 ~ 10, 완료). 그 문서 §5 "적용 안 함" 판단은 이 계획에서도 유지한다
 > **데스크탑 앱 관련 항목은 보류** (2026-12-07 사용자 결정) — Tauri 전용 화면(`UpdateBadge`, `OcrImportDialog`)과 OCR 코드는 손대지 않는다
 
@@ -314,3 +314,43 @@ order by 1;
 결과가 `service/secretNote/plugins/rules/icons.ts`의 `CURATED_LUCIDE_ICONS` 안에 모두 들어 있으면 그대로 진행한다. 목록 밖 이름이 있으면 1-1의 표에 추가한다.
 
 **React Router blocker 제약 확인 위치**: `node_modules/react-router/dist/development/chunk-*.js`의 `blockerFunctions.size > 1` 경고(7.13.2).
+
+## 7. 2차 점검 — 6 · 7단계 (2026-12-07)
+
+5단계까지 반영된 코드를 다시 읽고 남은 문제를 골랐다. 큰 구조(폴더 · 의존 규칙 · 게임 규칙 위치)는 그대로 둔다. 다루는 것은 두 가지다.
+- 같은 일을 파일마다 따로 하는 곳
+- 테스트할 수 없는 위치에 있는 순수 로직
+
+진행 방식은 §0과 같다. 단계마다 브랜치 하나를 쓰고, 사용자가 확인한 뒤 main에 반영한다.
+
+### 6단계 — 일관성 (`refactor/6-consistency`)
+
+| # | 항목 | 내용 | 동작 변화 |
+|---|---|---|---|
+| 6-1 | 글 작성 폼 이탈 경고 · S | `GuideFormPage` · `SecretNoteFormPage`에 `useUnsavedChangesGuard`를 건다. 저장 뒤 이동은 `DISCARD_UNSAVED_STATE`로 한다. 규칙 노트의 옛 id 채우기는 `RulesEditor` 마운트 effect에서 rules codec `deserialize`로 옮긴다(열자마자 "변경됨"이 되지 않게) | 있음: 작성 중에 나가려 하면 확인 |
+| 6-2 | 플래너 수동 저장 훅 · S | `useManualSave`(초안 비교 · 저장 상태 · "저장됨" 2초 · 이탈 경고)와 `SaveStatusLabel`을 만든다. `StudentCard` / `InventoryPage`에 따로 있던 두 벌을 없앤다 | 있음: 인벤토리 저장 실패를 알린다(예전에는 조용히 실패) |
+| 6-3 | 플래너 기본값 · 무기 성급 보정 · S | 화면 기본값 `DEFAULT_*`를 `plannerTargets.ts`의 `TARGET_DEFAULTS`로 옮기고, `normalizeTargets`도 같은 값을 쓰게 한다. 성급별 무기 레벨 보정은 `game/tables/weaponLevel.ts`의 `clampWeaponToStar`로 옮기고 테스트를 붙인다 | 없음 |
+| 6-4 | 저장소 쓰기 확인 · S~M | `repositories/writeChecks.ts`를 만든다. `updateWithLock`은 모임 · 비밀 노트의 낙관적 잠금 두 벌을 합친 것이고, `requireChanged`는 0행이면 `NOT_FOUND`를 던진다. 적용 대상: 카테고리 이름 · 순서 · 삭제, 유저 비활성화 · 복원 · 역할 · 닉네임, 모임 장부 삭제 · 복원 | 있음: RLS에 막힌 쓰기가 성공처럼 보이지 않는다 |
+
+6-4 확인: `.select('id')`를 붙이면 바뀐 행이 SELECT 정책을 통과해야 한다. 그렇지 않으면 Postgres가 오류를 낸다. `rls_hardening`의 SELECT 정책을 대상별로 확인했다. profiles와 categories는 모두에게, internal_categories는 editor 이상에게, meetup_ledgers는 admin에게 열려 있다. 해당 쓰기는 모두 admin(닉네임은 본인)이 하므로 문제없다.
+
+**뺀 것 — 상세 페이지 공용 데이터 로딩 훅.** id 파라미터 페이지가 응답 순서를 확인하지 않는다는 점은 사실이다. 하지만 같은 라우트 안에서 id만 바뀌는 이동이 앱에 없어서(상세로 가는 링크는 모두 목록에서 나온다) 실제 문제는 생기지 않는다. §4의 "범용 데이터 로딩 훅" 판단과도 같다.
+
+### 7단계 — 순수 로직 꺼내기 · 테스트 (`refactor/7-pure-tests`)
+
+§4의 "큰 페이지 분해"와는 다르다. 화면은 그대로 두고 계산만 꺼낸다.
+
+| # | 항목 | 내용 |
+|---|---|---|
+| 7-1 | 제조 계산 · S | `CraftingCalcPage` 안의 확률 계산을 `calculator/utils/craftingCalc.ts`로 옮기고 테스트를 붙인다. 티어별 상태 6개는 티어 배열 하나로 줄인다 |
+| 7-2 | 엘리그마 계산 · S | 페이지 안의 `getEligmaCostByTier`를 utils로 옮기고 테스트를 붙인다 |
+| 7-3 | 이벤트 계산 · S | 이미 순수 함수인 `pointAccumulation.ts` / `materialExchange.ts`에 테스트만 추가한다 |
+| 7-4 | SchaleDB 변환 · S~M | `schaledbStudentRepository`의 변환 약 200줄(스킬 설명 태그 해석 포함)을 별도 모듈로 옮기고 테스트를 붙인다 |
+| 7-5 | 리세계 이름 해석 · S | 별명 → 정확히 일치 → 하나뿐인 부분 일치 규칙을 순수 함수로 만들고 테스트를 붙인다. 정적 별명 표는 렌더마다 만들지 않고 모듈 수준에 둔다 |
+
+### 손댈 때 같이 (R5 방식)
+
+- `MeetupLedgerPage`의 불러오기 · 저장 · 공유 · 마감 흐름(`useState` 16개)을 `useMeetupLedger(id)`로 옮긴다. 모임 기능을 늘릴 때 한다.
+- 오류 문구를 `errorMessage(e, 기본 문구)`로 통일한다. 6-2에서 만들고 플래너 저장에만 먼저 쓴다. 나머지는 `e instanceof Error ? e.message`가 원문(영어 포함)을 그대로 보여 주는 곳이다.
+- 숫자 · 날짜 포매터(약 15곳)와 클립보드 복사(3벌)를 공통화한다.
+- 훅인 `usePlannerReloadKey`가 `service/planner/utils/plannerEvents.ts`에 있는 것을 옮긴다.
