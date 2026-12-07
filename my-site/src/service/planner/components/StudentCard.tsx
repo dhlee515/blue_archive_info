@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { X, Check, Loader2, Save } from 'lucide-react';
+import { useState } from 'react';
+import { X, Loader2, Save } from 'lucide-react';
 import type { SchaleDBStudent } from '@/types/schaledb';
 import type { PlannerStudent, PlannerTargets, GearRange, WeaponRange, WeaponStarRange, LevelRange, EquipmentTiers, SkillsRange, PotentialsRange, BondRange } from '@/types/planner';
 import { studentIconUrl } from '@/lib/schaledbImage';
-import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { WEAPON_PART_SERIES, getBonusSeriesIdsFor } from '@/game/expItems';
 import { getWeaponMaxLevelForStar, getWeaponMinLevelForStar } from '@/game/tables/weaponLevel';
 import LevelTargetInput from './LevelTargetInput';
@@ -14,6 +13,8 @@ import EquipmentTargetInput from './EquipmentTargetInput';
 import SkillTargetInput from './SkillTargetInput';
 import PotentialTargetInput from './PotentialTargetInput';
 import BondTargetInput from './BondTargetInput';
+import SaveStatusLabel from './SaveStatusLabel';
+import { useManualSave } from '../hooks/useManualSave';
 
 const DEFAULT_GEAR: GearRange = { currentTier: 0, targetTier: 0 };
 const DEFAULT_WEAPON: WeaponRange = { currentLevel: 0, targetLevel: 0 };
@@ -31,8 +32,6 @@ const DEFAULT_POTENTIALS: PotentialsRange = {
 };
 const DEFAULT_BOND: BondRange = { current: 1, target: 1 };
 
-type SaveStatus = 'idle' | 'saving' | 'saved';
-
 interface Props {
   plannerStudent: PlannerStudent;
   student: SchaleDBStudent | null;
@@ -43,34 +42,12 @@ interface Props {
 
 export default function StudentCard({ plannerStudent, student, onSaveTargets, onRemove }: Props) {
   const [targets, setTargets] = useState<PlannerTargets>(plannerStudent.targets);
-  const [status, setStatus] = useState<SaveStatus>('idle');
-  const savedRef = useRef<PlannerTargets>(plannerStudent.targets);
-  const isDirty = targets !== savedRef.current;
-
-  const handleSave = async () => {
-    if (!isDirty || status === 'saving') return;
-    const snapshot = targets;
-    setStatus('saving');
-    try {
-      await onSaveTargets(plannerStudent.id, snapshot);
-      savedRef.current = snapshot;
-      setStatus('saved');
-    } catch (e) {
-      console.error('플래너 저장 실패:', e);
-      setStatus('idle');
-      alert(e instanceof Error ? e.message : '저장에 실패했습니다.');
-    }
-  };
-
-  // "저장됨" 표시 자동 소멸
-  useEffect(() => {
-    if (status !== 'saved') return;
-    const timer = setTimeout(() => setStatus('idle'), 2000);
-    return () => clearTimeout(timer);
-  }, [status]);
-
   // 저장 안 한 목표가 있으면 새로고침 · 탭 닫기 · 앱 안 이동을 확인 (이 카드는 상세 페이지에 하나뿐 — blocker 는 화면당 하나)
-  useUnsavedChangesGuard(isDirty);
+  const { status, isDirty, handleSave } = useManualSave(
+    targets,
+    (snapshot) => onSaveTargets(plannerStudent.id, snapshot),
+    '목표 저장에 실패했습니다.',
+  );
 
   const handleLevelChange = (level: LevelRange) => {
     setTargets((t) => ({ ...t, level }));
@@ -252,31 +229,4 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       {children}
     </div>
   );
-}
-
-function SaveStatusLabel({ status, isDirty }: { status: SaveStatus; isDirty: boolean }) {
-  if (status === 'saving') {
-    return (
-      <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-slate-400">
-        <Loader2 size={14} className="animate-spin" />
-        저장 중
-      </span>
-    );
-  }
-  if (status === 'saved') {
-    return (
-      <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-400">
-        <Check size={14} />
-        저장됨
-      </span>
-    );
-  }
-  if (isDirty) {
-    return (
-      <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
-        저장 안 됨
-      </span>
-    );
-  }
-  return null;
 }

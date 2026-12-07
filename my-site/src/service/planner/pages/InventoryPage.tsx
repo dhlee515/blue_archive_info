@@ -1,21 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { Check, Loader2, Search, X, ScanLine, Save } from 'lucide-react';
+import { Loader2, Search, X, ScanLine, Save } from 'lucide-react';
 import { isTauri } from '@/lib/runtime';
-import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import type { InventoryMap } from '@/types/planner';
 import { usePlannerData } from '../hooks/usePlannerData';
+import { useManualSave } from '../hooks/useManualSave';
 import { buildInventoryCatalog, elephIdsWithHoldings } from '../utils/inventoryCatalog';
 import { getMaterialInfo } from '../utils/materialInfo';
 import BackupButtons from '../components/BackupButtons';
 import InventoryItemRow from '../components/InventoryItemRow';
 import OcrImportDialog from '../components/OcrImportDialog';
-
-type SaveStatus = 'idle' | 'saving' | 'saved';
+import SaveStatusLabel from '../components/SaveStatusLabel';
 
 export default function InventoryPage() {
-  /** 마지막으로 저장된(또는 불러온) 보유량 — 미저장 판정 기준 */
-  const savedRef = useRef<InventoryMap>({});
   /**
    * 엘레프 칸을 보여 줄 학생 id — 플래너 학생 + 불러올 때 보유량이 있던 엘레프.
    * 입력 중인 값(inventory)으로 계산하면 0 을 치는 순간 칸이 사라지므로 불러올 때만 정한다.
@@ -28,7 +25,8 @@ export default function InventoryPage() {
     // 엘레프 칸 목록에만 쓰므로 실패해도 인벤토리는 보여 준다 (보유량 있는 엘레프만 표시)
     studentsOptional: true,
     onLoaded: ({ gameData: gd, plannerStudents, inventory: inv }) => {
-      savedRef.current = inv;
+      // 불러온 보유량이 미저장 판정의 기준 (저장소가 교체되어 다시 불러올 때도)
+      markSaved(inv);
       setElephIds([...plannerStudents.map((p) => p.studentId), ...elephIdsWithHoldings(inv, gd.items)]);
     },
   });
@@ -36,34 +34,14 @@ export default function InventoryPage() {
   const error = failed ? '인벤토리 데이터를 불러오지 못했습니다.' : null;
   const [search, setSearch] = useState('');
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<string>>(new Set());
-  const [status, setStatus] = useState<SaveStatus>('idle');
   const [ocrOpen, setOcrOpen] = useState(false);
 
-  const isDirty = inventory !== savedRef.current;
-
-  const handleSave = async () => {
-    if (!isDirty || status === 'saving') return;
-    const snapshot = inventory;
-    setStatus('saving');
-    try {
-      await repo.updateInventory(snapshot);
-      savedRef.current = snapshot;
-      setStatus('saved');
-    } catch (e) {
-      console.error('인벤토리 저장 실패:', e);
-      setStatus('idle');
-    }
-  };
-
-  // "저장됨" 자동 소멸
-  useEffect(() => {
-    if (status !== 'saved') return;
-    const timer = setTimeout(() => setStatus('idle'), 2000);
-    return () => clearTimeout(timer);
-  }, [status]);
-
-  // 저장 안 한 보유량이 있으면 새로고침 · 탭 닫기 · 앱 안 이동을 확인
-  useUnsavedChangesGuard(isDirty);
+  // 저장 안 한 보유량이 있으면 새로고침 · 탭 닫기 · 앱 안 이동을 확인. 저장 실패는 알린다 (예전에는 조용히 실패)
+  const { status, isDirty, handleSave, saveNow, markSaved } = useManualSave(
+    inventory,
+    (snapshot: InventoryMap) => repo.updateInventory(snapshot),
+    '인벤토리 저장에 실패했습니다.',
+  );
 
   const catalog = useMemo(
     () => buildInventoryCatalog(equipmentData, studentsData, itemsData, elephIds),
@@ -155,7 +133,7 @@ export default function InventoryPage() {
           disabled={loading}
           onAfterImport={(backup) => {
             setInventory(backup.inventory);
-            savedRef.current = backup.inventory;
+            markSaved(backup.inventory);
             setElephIds([
               ...backup.students.map((s) => s.studentId),
               ...elephIdsWithHoldings(backup.inventory, itemsData),
@@ -273,48 +251,13 @@ export default function InventoryPage() {
           onClose={() => setOcrOpen(false)}
           onApply={async (next) => {
             // 백업 import 와 동일하게 즉시 저장 — 사용자가 다이얼로그에서 confirm 후 적용한 결과.
-            setStatus('saving');
-            try {
-              await repo.updateInventory(next);
-              savedRef.current = next;
-              setInventory(next);
-              setStatus('saved');
-            } catch (e) {
-              console.error('OCR 인벤토리 저장 실패:', e);
-              setInventory(next);
-              setStatus('idle');
-            }
+            // 저장에 실패해도 적용한 값은 화면에 남는다 (저장 안 됨 → 다시 저장 가능)
+            setInventory(next);
+            await saveNow(next);
             setOcrOpen(false);
           }}
         />
       )}
     </div>
   );
-}
-
-function SaveStatusLabel({ status, isDirty }: { status: SaveStatus; isDirty: boolean }) {
-  if (status === 'saving') {
-    return (
-      <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-slate-400">
-        <Loader2 size={14} className="animate-spin" />
-        저장 중
-      </span>
-    );
-  }
-  if (status === 'saved') {
-    return (
-      <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-400">
-        <Check size={14} />
-        저장됨
-      </span>
-    );
-  }
-  if (isDirty) {
-    return (
-      <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
-        저장 안 됨
-      </span>
-    );
-  }
-  return null;
 }

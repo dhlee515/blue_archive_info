@@ -22,3 +22,11 @@ export class AppError extends Error {
     this.cause = cause;
   }
 }
+
+/**
+ * 사용자에게 보여 줄 오류 문구 — AppError 면 repository 가 만든 한국어 메시지,
+ * 그 밖의 오류(브라우저 저장소 · 네트워크 원문 등 영어일 수 있음)는 fallback. 원본은 호출한 쪽이 console 에 남긴다.
+ */
+export function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof AppError ? error.message : fallback;
+}
