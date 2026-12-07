@@ -2,7 +2,8 @@ import type { NoteType, SecretNote, SecretNoteFormData } from '@/types/secretNot
 import { supabase } from '@/lib/supabase';
 import { AppError } from '@/utils/AppError';
 import { encodeContent, decodeContent } from '@/utils/contentCodec';
-import { getPlugin } from '@/service/secretNote/plugins/registry';
+// codec 만 (React · 편집기 없음) — 화면 레지스트리를 import 하면 데이터 계층이 Tiptap 까지 끌고 왔다
+import { getCodec } from '@/service/secretNote/plugins/codecs';
 
 /**
  * 비밀 노트 — 테이블 접근은 부관리자 이상(admin · editor, RLS `app_is_editor()`), 비회원 열람은 RPC 만.
@@ -87,8 +88,8 @@ export class SecretNoteRepository {
    * customSlug 가 비어있으면 DB 트리거가 자동으로 12자 랜덤 슬러그를 채웁니다.
    */
   static async createNote(formData: SecretNoteFormData, userId: string): Promise<SecretNote> {
-    const plugin = getPlugin(formData.noteType);
-    const { content, structuredData } = plugin.serialize(formData.pluginData);
+    const codec = getCodec(formData.noteType);
+    const { content, structuredData } = codec.serialize(formData.pluginData);
 
     const insertData: Record<string, unknown> = {
       title: formData.title,
@@ -121,8 +122,8 @@ export class SecretNoteRepository {
    * 덮어쓰지 않고 CONFLICT, 노트가 삭제되었거나 읽을 수 없으면 NOT_FOUND.
    */
   static async updateNote(id: string, formData: SecretNoteFormData, loadedUpdatedAt: string): Promise<SecretNote> {
-    const plugin = getPlugin(formData.noteType);
-    const { content, structuredData } = plugin.serialize(formData.pluginData);
+    const codec = getCodec(formData.noteType);
+    const { content, structuredData } = codec.serialize(formData.pluginData);
 
     const updateData: Record<string, unknown> = {
       title: formData.title,

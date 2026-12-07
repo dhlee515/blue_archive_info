@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { Suspense, useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import type { NoteType, SecretNoteFormData } from '@/types/secretNote';
 import { SecretNoteRepository } from '@/repositories/secretNoteRepository';
@@ -192,7 +192,10 @@ export default function SecretNoteFormPage() {
 
         <div>
           <label className="block text-sm font-bold text-gray-700 dark:text-slate-300 mb-2">본문</label>
-          <Editor value={pluginData} onChange={setPluginData} />
+          {/* 편집기는 지연 로딩 — 도착 전에는 이 자리만 안내 (바깥 라우트 Suspense 로 화면 전체가 바뀌지 않게) */}
+          <Suspense fallback={<div className="py-12 text-center text-sm text-gray-400 dark:text-slate-400">편집기를 불러오는 중...</div>}>
+            <Editor value={pluginData} onChange={setPluginData} />
+          </Suspense>
         </div>
       </div>
     </div>
