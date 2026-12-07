@@ -5,7 +5,7 @@ import { GuideRepository } from '@/repositories/guideRepository';
 import { CategoryRepository } from '@/repositories/categoryRepository';
 import { useAuthStore, useCanEdit } from '@/stores/authStore';
 import { canEditRole } from '@/utils/roles';
-import DOMPurify from 'dompurify';
+import { sanitizeHtml } from '@/utils/sanitizeHtml';
 import '@/styles/editor.css';
 
 export default function GuideDetailPage() {
@@ -131,7 +131,7 @@ export default function GuideDetailPage() {
 
           <div
             className="tiptap-editor prose max-w-none text-gray-700 dark:text-slate-300"
-            dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(guide.content) }}
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(guide.content) }}
           />
         </div>
 

@@ -3,7 +3,7 @@
 // 기존 노트는 plain text body, 신규 (이미지/링크 지원 후) 는 HTML body 가 섞임.
 // Viewer 와 Editor 가 같은 정책으로 변환해야 일관성 유지.
 
-import DOMPurify from 'dompurify';
+import { sanitizeHtml } from '@/utils/sanitizeHtml';
 
 /**
  * 진짜 HTML 태그 패턴.
@@ -40,12 +40,12 @@ export function bodyForEditor(body: string | undefined): string {
 
 /**
  * Viewer 의 dangerouslySetInnerHTML 직전 호출. 항상 sanitize 결과 반환.
- *  - HTML → DOMPurify
+ *  - HTML → sanitizeHtml (DOMPurify + YouTube embed · 새 탭 링크 허용)
  *  - plain text → escape + br (XSS 무관, 자동 안전)
  */
 export function bodyToSafeHtml(body: string): string {
   if (isHtmlBody(body)) {
-    return DOMPurify.sanitize(body);
+    return sanitizeHtml(body);
   }
   return plainTextToHtml(body);
 }
