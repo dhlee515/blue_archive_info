@@ -1,10 +1,15 @@
-import { Suspense, useState, useEffect } from 'react';
+import { Suspense, useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import type { NoteType, SecretNoteFormData } from '@/types/secretNote';
 import { SecretNoteRepository } from '@/repositories/secretNoteRepository';
 import { useAuthStore } from '@/stores/authStore';
 import { getPlugin, ALL_PLUGINS } from '../plugins/registry';
 import { AppError } from '@/utils/AppError';
+import { DISCARD_UNSAVED_STATE, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
+
+/** 미저장 판정용 — 폼 값 전체를 문자열 하나로 */
+const formSnapshot = (title: string, slug: string, noteType: NoteType, pluginData: unknown): string =>
+  JSON.stringify([title, slug, noteType, pluginData]);
 
 export default function SecretNoteFormPage() {
   const { id } = useParams<{ id: string }>();
@@ -23,6 +28,13 @@ export default function SecretNoteFormPage() {
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(isEdit);
 
+  // 미저장 판정 — 불러온 직후(새 노트는 빈 값)의 제목 · 슬러그 · 타입 · 내용과 비교. 불러오기 전에는 null
+  const current = useMemo(() => formSnapshot(title, customSlug, noteType, pluginData), [title, customSlug, noteType, pluginData]);
+  const [baseline, setBaseline] = useState<string | null>(() => (isEdit ? null : current));
+  const isDirty = baseline !== null && current !== baseline;
+  // 작성 중인 노트가 있으면 새로고침 · 탭 닫기 · 앱 안 이동(사이드바 · 취소 버튼 포함)을 확인
+  useUnsavedChangesGuard(isDirty);
+
   useEffect(() => {
     async function fetchData() {
       if (!id) return;
@@ -38,6 +50,7 @@ export default function SecretNoteFormPage() {
           structuredData: note.structuredData,
         });
         setPluginData(loaded);
+        setBaseline(formSnapshot(note.title, note.slug, note.noteType, loaded));
       } catch (error) {
         console.error('Failed to fetch secret note:', error);
         navigate('/admin/notes');
@@ -72,7 +85,8 @@ export default function SecretNoteFormPage() {
       } else {
         await SecretNoteRepository.createNote(formData, user.id);
       }
-      navigate('/admin/notes');
+      // 저장한 뒤의 이동은 이탈 경고를 거치지 않는다 (이 시점의 isDirty 는 아직 true)
+      navigate('/admin/notes', { state: DISCARD_UNSAVED_STATE });
     } catch (error) {
       console.error('Failed to save secret note:', error);
       // 슬러그 형식 · 중복, 다른 사람이 먼저 수정(CONFLICT), 삭제됨(NOT_FOUND) 은 원인을 알려 준다.

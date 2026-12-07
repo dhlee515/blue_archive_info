@@ -8,6 +8,14 @@ import { useAuthStore } from '@/stores/authStore';
 import RichTextEditor from '../components/RichTextEditor';
 import { ImageRepository } from '@/repositories/imageRepository';
 import { AppError } from '@/utils/AppError';
+import { DISCARD_UNSAVED_STATE, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
+
+/** 미저장 판정에 쓰는 입력값 (썸네일은 새 파일 · 제거 표시로 따로 본다) */
+interface FormBaseline {
+  title: string;
+  categoryId: string;
+  content: string;
+}
 
 export default function GuideFormPage() {
   const { id } = useParams<{ id: string }>();
@@ -31,22 +39,33 @@ export default function GuideFormPage() {
   const [categoryMissing, setCategoryMissing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
+  /** 불러온 직후의 값 (새 글은 빈 값 + 처음 고른 카테고리) — 미저장 판정 기준. 불러오기 전에는 null */
+  const [baseline, setBaseline] = useState<FormBaseline | null>(null);
+
+  const isDirty =
+    baseline !== null &&
+    (title !== baseline.title ||
+      categoryId !== baseline.categoryId ||
+      content !== baseline.content ||
+      imageFile !== null ||
+      removeImage);
+  // 작성 중인 글이 있으면 새로고침 · 탭 닫기 · 앱 안 이동(사이드바 · 취소 버튼 포함)을 확인
+  useUnsavedChangesGuard(isDirty);
 
   useEffect(() => {
     async function fetchData() {
       try {
         let internal = searchParams.get('internal') === 'true';
-        let guideCategoryId: string | null = null;
+        const loaded: FormBaseline = { title: '', categoryId: '', content: '' };
 
         if (id) {
           const guide = await GuideRepository.getGuideById(id);
-          setTitle(guide.title);
-          setCategoryId(guide.categoryId);
-          setContent(guide.content);
+          loaded.title = guide.title;
+          loaded.categoryId = guide.categoryId;
+          loaded.content = guide.content;
           setIsInternal(guide.isInternal);
           setExistingImageUrl(guide.imageUrl);
           internal = guide.isInternal;
-          guideCategoryId = guide.categoryId;
         }
 
         const cats = internal
@@ -54,18 +73,23 @@ export default function GuideFormPage() {
           : await CategoryRepository.getCategories();
         setCategories(cats);
 
-        // 카테고리가 삭제된 글 — 예전에는 선택 상자가 첫 카테고리를 보여 주면서 상태는 삭제된 id 를 그대로 들고 있어,
-        // 저장하면 보이지 않는 카테고리에 다시 묶였다. 비워 두고 다시 고르게 한다.
-        if (guideCategoryId !== null && !cats.some((c) => c.id === guideCategoryId)) {
-          setCategoryId('');
-          setCategoryMissing(true);
-        }
-
-        if (!id) {
+        if (id) {
+          // 카테고리가 삭제된 글 — 예전에는 선택 상자가 첫 카테고리를 보여 주면서 상태는 삭제된 id 를 그대로 들고 있어,
+          // 저장하면 보이지 않는 카테고리에 다시 묶였다. 비워 두고 다시 고르게 한다.
+          if (!cats.some((c) => c.id === loaded.categoryId)) {
+            loaded.categoryId = '';
+            setCategoryMissing(true);
+          }
+        } else {
           const paramCategory = searchParams.get('category');
           const matched = paramCategory ? cats.find((c) => c.id === paramCategory) : null;
-          setCategoryId(matched ? matched.id : cats[0]?.id ?? '');
+          loaded.categoryId = matched ? matched.id : cats[0]?.id ?? '';
         }
+
+        setTitle(loaded.title);
+        setCategoryId(loaded.categoryId);
+        setContent(loaded.content);
+        setBaseline(loaded);
       } catch (error) {
         console.error('Failed to fetch data:', error);
         navigate('/guide');
@@ -118,12 +142,13 @@ export default function GuideFormPage() {
       if (!user) throw new Error('로그인이 필요합니다.');
       const formData = { title, categoryId, content, imageFile, removeImage, isInternal };
 
+      // 저장한 뒤의 이동은 이탈 경고를 거치지 않는다 (이 시점의 isDirty 는 아직 true)
       if (isEdit && id) {
         await GuideRepository.updateGuide(id, formData, user.id);
-        navigate(isInternal ? '/admin/notices' : `/guide/${id}`);
+        navigate(isInternal ? '/admin/notices' : `/guide/${id}`, { state: DISCARD_UNSAVED_STATE });
       } else {
         await GuideRepository.createGuide(formData, user.id);
-        navigate(isInternal ? '/admin/notices' : '/guide');
+        navigate(isInternal ? '/admin/notices' : '/guide', { state: DISCARD_UNSAVED_STATE });
       }
     } catch (error) {
       console.error('Failed to save guide:', error);
