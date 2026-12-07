@@ -4,6 +4,10 @@ import { AppError } from '@/utils/AppError';
 import { encodeContent, decodeContent } from '@/utils/contentCodec';
 import { getPlugin } from '@/service/secretNote/plugins/registry';
 
+/**
+ * 비밀 노트 — 테이블 접근은 부관리자 이상(admin · editor, RLS `app_is_editor()`), 비회원 열람은 RPC 만.
+ * 완전 삭제(DELETE)는 최고 관리자 정책뿐이고 앱은 soft delete 만 쓴다.
+ */
 export class SecretNoteRepository {
   /**
    * 슬러그로 비밀 노트를 가져옵니다. (anon 허용, RPC 경유)
@@ -19,7 +23,7 @@ export class SecretNoteRepository {
   }
 
   /**
-   * 비밀 노트 목록을 가져옵니다. (admin 전용)
+   * 비밀 노트 목록을 가져옵니다. (부관리자 이상)
    */
   static async getNotes(): Promise<SecretNote[]> {
     const { data, error } = await supabase
@@ -34,7 +38,7 @@ export class SecretNoteRepository {
   }
 
   /**
-   * 특정 비밀 노트를 가져옵니다. (편집 화면용, admin 전용)
+   * 특정 비밀 노트를 가져옵니다. (편집 화면용, 부관리자 이상)
    */
   static async getNoteById(id: string): Promise<SecretNote> {
     const { data, error } = await supabase
@@ -78,7 +82,7 @@ export class SecretNoteRepository {
   }
 
   /**
-   * 새 비밀 노트를 작성합니다. (admin 전용)
+   * 새 비밀 노트를 작성합니다. (부관리자 이상 — `userId` 는 본인이어야 RLS 를 통과)
    * 플러그인이 pluginData → (content, structuredData) 로 직렬화합니다.
    * customSlug 가 비어있으면 DB 트리거가 자동으로 12자 랜덤 슬러그를 채웁니다.
    */
@@ -108,11 +112,15 @@ export class SecretNoteRepository {
   }
 
   /**
-   * 비밀 노트를 수정합니다. (admin 전용)
+   * 비밀 노트를 수정합니다. (부관리자 이상)
    * customSlug 는 바꿀 때만 넘긴다 — 불러온 슬러그를 그대로 다시 보내면, 그 사이 다른 탭에서 재발급한
    * 링크를 옛 슬러그로 되돌려 폐기한 URL 이 되살아났다.
+   *
+   * 낙관적 잠금: 편집 화면이 불러온 `updated_at` 이 그대로일 때만 저장한다. 여러 사람이 편집하므로
+   * 그 사이 다른 사람의 수정 · 삭제 · 슬러그 재발급이 있었으면 (DB 트리거가 매 update 마다 updated_at 갱신)
+   * 덮어쓰지 않고 CONFLICT, 노트가 삭제되었거나 읽을 수 없으면 NOT_FOUND.
    */
-  static async updateNote(id: string, formData: SecretNoteFormData, _userId: string): Promise<SecretNote> {
+  static async updateNote(id: string, formData: SecretNoteFormData, loadedUpdatedAt: string): Promise<SecretNote> {
     const plugin = getPlugin(formData.noteType);
     const { content, structuredData } = plugin.serialize(formData.pluginData);
 
@@ -129,28 +137,50 @@ export class SecretNoteRepository {
       .from('secret_notes')
       .update(updateData)
       .eq('id', id)
-      .select()
-      .single();
+      .eq('updated_at', loadedUpdatedAt)
+      .select();
 
     if (error) throw SecretNoteRepository.writeError(error, '비밀 노트 수정에 실패했습니다.');
+    const row = data?.[0];
+    if (row) return SecretNoteRepository.toNote(row);
 
-    return SecretNoteRepository.toNote(data);
+    // 0 행 — 다른 사람이 먼저 바꿨는지, 노트가 없어졌는지(삭제 · 권한) 구분
+    const { data: current, error: checkError } = await supabase
+      .from('secret_notes')
+      .select('id')
+      .eq('id', id)
+      .is('deleted_at', null)
+      .maybeSingle();
+
+    if (checkError) throw new AppError('비밀 노트 수정에 실패했습니다.', 'API_ERROR', checkError);
+    if (current) {
+      throw new AppError(
+        '그 사이 이 노트가 다른 곳(다른 사람 · 다른 탭 · 슬러그 재발급)에서 먼저 수정되었습니다. 작성 중인 내용을 따로 복사해 두고 새로고침한 뒤 다시 반영하세요.',
+        'CONFLICT',
+      );
+    }
+    throw new AppError('비밀 노트를 찾을 수 없습니다. 삭제되었거나 권한이 없습니다.', 'NOT_FOUND');
   }
 
   /**
-   * 비밀 노트를 삭제합니다. (soft delete, admin 전용)
+   * 비밀 노트를 삭제합니다. (soft delete, 부관리자 이상)
+   * 바뀐 행이 없으면 (이미 없거나 RLS 로 막힘) NOT_FOUND — 막혀도 성공처럼 보이던 것을 막는다.
    */
   static async deleteNote(id: string): Promise<void> {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('secret_notes')
       .update({ deleted_at: new Date().toISOString() })
-      .eq('id', id);
+      .eq('id', id)
+      .select('id');
 
     if (error) throw new AppError('비밀 노트 삭제에 실패했습니다.', 'API_ERROR', error);
+    if (!data || data.length === 0) {
+      throw new AppError('비밀 노트를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.', 'NOT_FOUND');
+    }
   }
 
   /**
-   * 삭제된 비밀 노트 목록을 가져옵니다. (admin 전용)
+   * 삭제된 비밀 노트 목록을 가져옵니다. (부관리자 이상)
    */
   static async getDeletedNotes(): Promise<SecretNote[]> {
     const { data, error } = await supabase
@@ -165,15 +195,20 @@ export class SecretNoteRepository {
   }
 
   /**
-   * 삭제된 비밀 노트를 복원합니다. (admin 전용)
+   * 삭제된 비밀 노트를 복원합니다. (부관리자 이상)
+   * 바뀐 행이 없으면 (이미 없거나 RLS 로 막힘) NOT_FOUND.
    */
   static async restoreNote(id: string): Promise<void> {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('secret_notes')
       .update({ deleted_at: null })
-      .eq('id', id);
+      .eq('id', id)
+      .select('id');
 
     if (error) throw new AppError('비밀 노트 복원에 실패했습니다.', 'API_ERROR', error);
+    if (!data || data.length === 0) {
+      throw new AppError('비밀 노트를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.', 'NOT_FOUND');
+    }
   }
 
   /**

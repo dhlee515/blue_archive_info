@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import type { SecretNote } from '@/types/secretNote';
 import { SecretNoteRepository } from '@/repositories/secretNoteRepository';
 import { TypeBadge } from '@/service/secretNote/plugins/TypeBadge';
+import { AppError } from '@/utils/AppError';
 
 export default function SecretNoteManagePage() {
   const [notes, setNotes] = useState<SecretNote[]>([]);
@@ -59,7 +60,8 @@ export default function SecretNoteManagePage() {
       setNotes((prev) => prev.filter((n) => n.id !== id));
     } catch (error) {
       console.error('Failed to delete note:', error);
-      alert('삭제에 실패했습니다.');
+      // 이미 다른 사람이 지웠거나 권한이 없으면 그 이유를 보여 준다
+      alert(error instanceof AppError && error.code === 'NOT_FOUND' ? error.message : '삭제에 실패했습니다.');
     } finally {
       setDeletingId(null);
     }
@@ -71,7 +73,7 @@ export default function SecretNoteManagePage() {
       <div className="flex flex-col md:flex-row md:justify-between md:items-end gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-extrabold text-blue-900 dark:text-blue-300 tracking-tight">비밀 노트</h1>
-          <p className="text-gray-500 dark:text-slate-300 mt-1 text-sm md:text-base">URL을 아는 사람만 접속할 수 있는 관리자 전용 게시판입니다.</p>
+          <p className="text-gray-500 dark:text-slate-300 mt-1 text-sm md:text-base">URL을 아는 사람만 접속할 수 있는 게시판입니다. 관리자 · 부관리자가 작성하고 수정합니다.</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           <Link

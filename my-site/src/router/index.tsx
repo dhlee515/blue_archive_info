@@ -167,21 +167,22 @@ export const router = createBrowserRouter([
             path: 'admin/internal-categories',
             element: <AdminRoute><InternalCategoryManagePage /></AdminRoute>,
           },
+          // 비밀 노트 관리 — 부관리자 이상 (DB: 20261207_secret_notes_editor)
           {
             path: 'admin/notes',
-            element: <AdminRoute><SecretNoteManagePage /></AdminRoute>,
+            element: <EditorRoute><SecretNoteManagePage /></EditorRoute>,
           },
           {
             path: 'admin/notes/new',
-            element: <AdminRoute><SecretNoteFormPage /></AdminRoute>,
+            element: <EditorRoute><SecretNoteFormPage /></EditorRoute>,
           },
           {
             path: 'admin/notes/:id/edit',
-            element: <AdminRoute><SecretNoteFormPage /></AdminRoute>,
+            element: <EditorRoute><SecretNoteFormPage /></EditorRoute>,
           },
           {
             path: 'admin/deleted-notes',
-            element: <AdminRoute><DeletedNotesPage /></AdminRoute>,
+            element: <EditorRoute><DeletedNotesPage /></EditorRoute>,
           },
           {
             path: 'admin/meetups',

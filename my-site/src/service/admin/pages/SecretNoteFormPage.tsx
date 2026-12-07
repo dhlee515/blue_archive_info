@@ -16,6 +16,8 @@ export default function SecretNoteFormPage() {
   const [customSlug, setCustomSlug] = useState('');
   /** 수정 시 불러온 슬러그 — 바뀌었을 때만 저장에 보낸다 */
   const [originalSlug, setOriginalSlug] = useState('');
+  /** 수정 시 불러온 updated_at — 저장할 때 잠금 토큰 (그 사이 다른 사람이 고쳤으면 저장 거부) */
+  const [loadedUpdatedAt, setLoadedUpdatedAt] = useState('');
   const [noteType, setNoteType] = useState<NoteType>('free');
   const [pluginData, setPluginData] = useState<unknown>(() => getPlugin('free').createEmpty());
   const [loading, setLoading] = useState(false);
@@ -29,6 +31,7 @@ export default function SecretNoteFormPage() {
         setTitle(note.title);
         setCustomSlug(note.slug);
         setOriginalSlug(note.slug);
+        setLoadedUpdatedAt(note.updatedAt);
         setNoteType(note.noteType);
         const loaded = getPlugin(note.noteType).deserialize({
           content: note.content,
@@ -65,15 +68,18 @@ export default function SecretNoteFormPage() {
       };
 
       if (isEdit && id) {
-        await SecretNoteRepository.updateNote(id, formData, user.id);
+        await SecretNoteRepository.updateNote(id, formData, loadedUpdatedAt);
       } else {
         await SecretNoteRepository.createNote(formData, user.id);
       }
       navigate('/admin/notes');
     } catch (error) {
       console.error('Failed to save secret note:', error);
-      // 슬러그 형식 · 중복은 원인을 알려 준다
-      alert(error instanceof AppError && (error.code === 'VALIDATION' || error.code === 'CONFLICT') ? error.message : '저장에 실패했습니다.');
+      // 슬러그 형식 · 중복, 다른 사람이 먼저 수정(CONFLICT), 삭제됨(NOT_FOUND) 은 원인을 알려 준다.
+      // 화면은 그대로 두므로 작성 중인 내용은 남아 있다.
+      const explain = error instanceof AppError
+        && (error.code === 'VALIDATION' || error.code === 'CONFLICT' || error.code === 'NOT_FOUND');
+      alert(explain ? error.message : '저장에 실패했습니다.');
     } finally {
       setLoading(false);
     }
