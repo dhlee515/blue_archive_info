@@ -2,15 +2,16 @@
 // 두 페이지는 데이터 · 카테고리 테이블 · 권한이 따로이고 화면만 같다 — 차이는 아래 BOARDS 설정 한 곳에.
 // (예전에는 두 파일이 거의 같은 코드를 복사해 두어 작성자 색상 등이 조금씩 어긋나 있었다)
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import type { Category, Guide } from '@/types/guide';
+import type { Guide } from '@/types/guide';
 import type { UserRole } from '@/types/auth';
 import { GuideRepository } from '@/repositories/guideRepository';
 import { CategoryRepository } from '@/repositories/categoryRepository';
 import { InternalCategoryRepository } from '@/repositories/internalCategoryRepository';
 import { useAuthStore, useCanEdit, useIsAdmin } from '@/stores/authStore';
-import { EmptyState, LoadingState } from '@/components/ui/PageStatus';
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/PageStatus';
+import { useAsyncData } from '@/hooks/useAsyncData';
 import {
   headerButtonPrimary,
   headerButtonSecondary,
@@ -76,46 +77,32 @@ function authorColor(role: UserRole | string | undefined): string {
 
 export default function GuideBoard({ kind }: { kind: GuideBoardKind }) {
   const board = BOARDS[kind];
-  const [guides, setGuides] = useState<Guide[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<CategoryFilter>('all');
+  // 카테고리(탭)는 게시판마다 한 번, 글은 탭마다 — 탭을 빠르게 바꿔도 늦게 온 이전 응답은 버린다 (useAsyncData)
+  const categoryList = useAsyncData(() => board.categories.getCategories(), [board]);
+  const guideList = useAsyncData(
+    () => GuideRepository.getGuides(selectedCategoryId === 'all' ? undefined : selectedCategoryId, board.isInternal),
+    [board, selectedCategoryId],
+  );
+  const categories = categoryList.data ?? [];
+  const guides = guideList.data ?? [];
+  const loadError = categoryList.error ?? guideList.error;
+  const retry = () => {
+    if (categoryList.error) void categoryList.reload();
+    if (guideList.error) void guideList.reload();
+  };
   const user = useAuthStore((s) => s.user);
   const canEdit = useCanEdit();
   const isAdmin = useIsAdmin();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    // 탭을 빠르게 바꾸면 늦게 온 이전 응답이 새 목록을 덮어쓸 수 있어 버린다
-    let cancelled = false;
-    setLoading(true);
-    (async () => {
-      try {
-        const [cats, guidesData] = await Promise.all([
-          board.categories.getCategories(),
-          GuideRepository.getGuides(selectedCategoryId === 'all' ? undefined : selectedCategoryId, board.isInternal),
-        ]);
-        if (cancelled) return;
-        setCategories(cats);
-        setGuides(guidesData);
-      } catch (error) {
-        console.error(`Failed to fetch ${kind} guides:`, error);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [board, kind, selectedCategoryId]);
 
   const handleDelete = async (guide: Guide) => {
     if (!user || !confirm('정말 삭제하시겠습니까?')) return;
     setDeletingId(guide.id);
     try {
       await GuideRepository.deleteGuide(guide.id, user.id);
-      setGuides((prev) => prev.filter((g) => g.id !== guide.id));
+      guideList.setData((prev) => prev?.filter((g) => g.id !== guide.id));
     } catch (error) {
       console.error('Failed to delete guide:', error);
       alert('삭제에 실패했습니다.');
@@ -232,8 +219,10 @@ export default function GuideBoard({ kind }: { kind: GuideBoardKind }) {
         ))}
       </div>
 
-      {loading ? (
+      {categoryList.loading || guideList.loading ? (
         <LoadingState />
+      ) : loadError ? (
+        <ErrorState error={loadError} fallback={`${board.title} 목록을 불러오지 못했습니다.`} onRetry={retry} />
       ) : guides.length > 0 ? (
         <div className="flex flex-col">
           {noticeGuides.map((g) => renderRow(g, true))}

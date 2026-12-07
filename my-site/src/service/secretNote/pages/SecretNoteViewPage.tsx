@@ -1,28 +1,24 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useParams, Link } from 'react-router';
-import type { SecretNote } from '@/types/secretNote';
 import { SecretNoteRepository } from '@/repositories/secretNoteRepository';
+import { useAsyncData } from '@/hooks/useAsyncData';
+import { ErrorState, LoadingState } from '@/components/ui/PageStatus';
 import { getPlugin } from '../plugins/registry';
 
 export default function SecretNoteViewPage() {
   const { slug } = useParams<{ slug: string }>();
-  const [note, setNote] = useState<SecretNote | null>(null);
-  const [loading, setLoading] = useState(true);
+  // 없는 · 삭제된 노트는 null (찾을 수 없음), 불러오기 실패는 error — 예전에는 네트워크 오류도 "존재하지 않는 페이지" 로 보였다
+  const { data: note, loading, error, reload } = useAsyncData(
+    () => SecretNoteRepository.getNoteBySlug(slug ?? ''),
+    [slug],
+  );
 
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        if (!slug) return;
-        const data = await SecretNoteRepository.getNoteBySlug(slug);
-        setNote(data);
-      } catch (error) {
-        console.error('Failed to fetch secret note:', error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
-  }, [slug]);
+  // 불러온 노트당 한 번 — rules codec 은 예전 노트의 빠진 id 를 새로 만들어 채우므로 렌더마다 부르면 key 가 바뀐다
+  const content = useMemo(() => {
+    if (!note) return null;
+    const plugin = getPlugin(note.noteType);
+    return { Viewer: plugin.Viewer, data: plugin.deserialize({ content: note.content, structuredData: note.structuredData }) };
+  }, [note]);
 
   // 검색엔진 인덱싱 방지
   useEffect(() => {
@@ -36,10 +32,14 @@ export default function SecretNoteViewPage() {
   }, []);
 
   if (loading) {
-    return <div className="text-center py-12 text-gray-400 dark:text-slate-400">데이터를 불러오는 중...</div>;
+    return <LoadingState />;
   }
 
-  if (!note) {
+  if (error) {
+    return <ErrorState error={error} fallback="노트를 불러오지 못했습니다." onRetry={reload} />;
+  }
+
+  if (!note || !content) {
     return (
       <div className="text-center py-12">
         <p className="text-gray-400 dark:text-slate-400 mb-4">존재하지 않거나 삭제된 페이지입니다.</p>
@@ -48,12 +48,6 @@ export default function SecretNoteViewPage() {
     );
   }
 
-  const plugin = getPlugin(note.noteType);
-  const data = plugin.deserialize({
-    content: note.content,
-    structuredData: note.structuredData,
-  });
-  const Viewer = plugin.Viewer;
-
+  const { Viewer, data } = content;
   return <Viewer data={data} title={note.title} createdAt={note.createdAt} updatedAt={note.updatedAt} />;
 }

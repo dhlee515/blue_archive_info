@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ChevronDown, ChevronRight, Globe, UserCog } from 'lucide-react';
 import type { MeetupLedger } from '@/types/meetup';
@@ -6,6 +6,8 @@ import type { UserProfile } from '@/types/auth';
 import { MeetupRepository } from '@/repositories/meetupRepository';
 import { useAuthStore, useCanEdit, useIsAdmin } from '@/stores/authStore';
 import { newId } from '@/utils/id';
+import { useAsyncData } from '@/hooks/useAsyncData';
+import { ErrorState, LoadingState } from '@/components/ui/PageStatus';
 import MemberPickerModal from '../components/MemberPickerModal';
 import {
   computeSettlement,
@@ -33,8 +35,8 @@ export default function MeetupManagePage() {
   const canEdit = useCanEdit();
   const [treasurers, setTreasurers] = useState<UserProfile[]>([]);
   const [showTreasurerPicker, setShowTreasurerPicker] = useState(false);
-  const [ledgers, setLedgers] = useState<MeetupLedger[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data, loading, error, reload, setData } = useAsyncData(() => MeetupRepository.getLedgers(), []);
+  const ledgers = data ?? [];
   const [title, setTitle] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -43,19 +45,6 @@ export default function MeetupManagePage() {
   const [showDeleted, setShowDeleted] = useState(false);
   const [deleted, setDeleted] = useState<MeetupLedger[] | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        setLedgers(await MeetupRepository.getLedgers());
-      } catch (error) {
-        console.error('Failed to fetch meetup ledgers:', error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
 
   const loadDeleted = async () => {
     try {
@@ -118,7 +107,7 @@ export default function MeetupManagePage() {
     setDeletingId(ledger.id);
     try {
       await MeetupRepository.deleteLedger(ledger.id);
-      setLedgers((prev) => prev.filter((l) => l.id !== ledger.id));
+      setData((prev) => prev?.filter((l) => l.id !== ledger.id));
       if (deleted !== null) setDeleted([{ ...ledger, deletedAt: new Date().toISOString() }, ...deleted]);
     } catch (error) {
       console.error('Failed to delete ledger:', error);
@@ -133,7 +122,7 @@ export default function MeetupManagePage() {
     try {
       await MeetupRepository.restoreLedger(ledger.id);
       setDeleted((prev) => (prev ?? []).filter((l) => l.id !== ledger.id));
-      setLedgers(await MeetupRepository.getLedgers());
+      await reload();
     } catch (error) {
       console.error('Failed to restore ledger:', error);
       alert('복원에 실패했습니다.');
@@ -223,7 +212,9 @@ export default function MeetupManagePage() {
       )}
 
       {loading ? (
-        <div className="text-center py-12 text-gray-400 dark:text-slate-400">데이터를 불러오는 중...</div>
+        <LoadingState />
+      ) : error ? (
+        <ErrorState error={error} fallback="모임 장부 목록을 불러오지 못했습니다." onRetry={reload} />
       ) : ledgers.length > 0 ? (
         <div className="flex flex-col bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 overflow-hidden">
           {ledgers.map((ledger) => (

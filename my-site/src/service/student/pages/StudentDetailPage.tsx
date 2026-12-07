@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router';
-import type { StudentDetail } from '@/types/student';
 import { StudentRepository } from '@/repositories/studentRepository';
+import { useAsyncData } from '@/hooks/useAsyncData';
+import { ErrorState, LoadingState } from '@/components/ui/PageStatus';
 import { skillIconUrl, weaponImageUrl } from '@/lib/schaledbImage';
 import {
   formatAttackType,
@@ -47,26 +47,15 @@ function costLabel(cost: number[]): string {
 
 export default function StudentDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [student, setStudent] = useState<StudentDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function fetchStudent() {
-      try {
-        if (!id) return;
-        const data = await StudentRepository.getStudentById(Number(id));
-        setStudent(data);
-      } catch (error) {
-        console.error('Failed to fetch student:', error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchStudent();
-  }, [id]);
+  // 없는 id 는 null (찾을 수 없음), 불러오기 실패는 error (다시 시도)
+  const { data: student, loading, error, reload } = useAsyncData(() => StudentRepository.getStudentById(Number(id)), [id]);
 
   if (loading) {
-    return <div className="text-center py-12 text-gray-400 dark:text-slate-400">데이터를 불러오는 중...</div>;
+    return <LoadingState />;
+  }
+
+  if (error) {
+    return <ErrorState error={error} fallback="학생 정보를 불러오지 못했습니다." onRetry={reload} />;
   }
 
   if (!student) {

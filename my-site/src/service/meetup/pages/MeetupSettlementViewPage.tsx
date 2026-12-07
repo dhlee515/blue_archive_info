@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useParams, Link } from 'react-router';
 import { CheckCircle2 } from 'lucide-react';
-import type { MeetupPublicSettlement } from '@/types/meetup';
 import { MeetupRepository } from '@/repositories/meetupRepository';
+import { useAsyncData } from '@/hooks/useAsyncData';
+import { ErrorState, LoadingState } from '@/components/ui/PageStatus';
 import { CATEGORY_LABELS, formatPeriod, transferTitle, won } from '@/service/meetup/utils/meetupSettlement';
 import { BalanceList, SectionCard, SummaryGrid, TransferList } from '@/service/meetup/components/SettlementSections';
 
@@ -16,22 +17,11 @@ function shortDateTime(iso: string): string {
 /** 공개 결산 페이지 (/m/:slug) — 관리자가 공개를 켠 장부의 스냅샷만 표시. 링크를 받은 참가자가 "내 송금"을 먼저 보도록 송금 → 참가자 → 지출 → 요약 순 */
 export default function MeetupSettlementViewPage() {
   const { slug } = useParams<{ slug: string }>();
-  const [settlement, setSettlement] = useState<MeetupPublicSettlement | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        if (!slug) return;
-        setSettlement(await MeetupRepository.getSettlementBySlug(slug));
-      } catch (error) {
-        console.error('Failed to fetch meetup settlement:', error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
-  }, [slug]);
+  // 없음 · 비공개 · 삭제는 null (찾을 수 없음), 불러오기 실패는 error — 예전에는 네트워크 오류도 "찾을 수 없음" 으로 보였다
+  const { data: settlement, loading, error, reload } = useAsyncData(
+    () => MeetupRepository.getSettlementBySlug(slug ?? ''),
+    [slug],
+  );
 
   // 검색엔진 인덱싱 방지
   useEffect(() => {
@@ -56,7 +46,11 @@ export default function MeetupSettlementViewPage() {
   }, [pageTitle]);
 
   if (loading) {
-    return <div className="text-center py-12 text-gray-400 dark:text-slate-400">데이터를 불러오는 중...</div>;
+    return <LoadingState />;
+  }
+
+  if (error) {
+    return <ErrorState error={error} fallback="결산을 불러오지 못했습니다." onRetry={reload} />;
   }
 
   const snap = settlement?.snapshot;

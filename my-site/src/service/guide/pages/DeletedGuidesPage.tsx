@@ -1,45 +1,34 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
-import type { Guide, Category } from '@/types/guide';
+import type { Category } from '@/types/guide';
 import { GuideRepository } from '@/repositories/guideRepository';
 import { CategoryRepository } from '@/repositories/categoryRepository';
 import { InternalCategoryRepository } from '@/repositories/internalCategoryRepository';
 import { useAuthStore } from '@/stores/authStore';
+import { useAsyncData } from '@/hooks/useAsyncData';
+import { ErrorState, LoadingState } from '@/components/ui/PageStatus';
 
 export default function DeletedGuidesPage() {
-  const [guides, setGuides] = useState<Guide[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [internalCategories, setInternalCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data, loading, error, reload, setData } = useAsyncData(async () => {
+    // 삭제된 내부 공지도 섞여 나오므로 내부 카테고리도 불러온다 (관리자 전용 페이지 — 못 읽으면 이름만 빈칸)
+    const [guides, categories, internalCategories] = await Promise.all([
+      GuideRepository.getDeletedGuides(),
+      CategoryRepository.getCategories(),
+      InternalCategoryRepository.getCategories().catch(() => [] as Category[]),
+    ]);
+    return { guides, categories, internalCategories };
+  }, []);
+  const guides = data?.guides ?? [];
+  const categories = data?.categories ?? [];
+  const internalCategories = data?.internalCategories ?? [];
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const user = useAuthStore((s) => s.user);
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        // 삭제된 내부 공지도 섞여 나오므로 내부 카테고리도 불러온다 (관리자 전용 페이지)
-        const [guideData, catData, internalCatData] = await Promise.all([
-          GuideRepository.getDeletedGuides(),
-          CategoryRepository.getCategories(),
-          InternalCategoryRepository.getCategories().catch(() => [] as Category[]),
-        ]);
-        setGuides(guideData);
-        setCategories(catData);
-        setInternalCategories(internalCatData);
-      } catch (error) {
-        console.error('Failed to fetch deleted guides:', error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
 
   const handleRestore = async (id: string) => {
     setRestoringId(id);
     try {
       await GuideRepository.restoreGuide(id, user!.id);
-      setGuides((prev) => prev.filter((g) => g.id !== id));
+      setData((prev) => prev && { ...prev, guides: prev.guides.filter((g) => g.id !== id) });
     } catch (error) {
       console.error('Failed to restore guide:', error);
       alert('복원에 실패했습니다.');
@@ -49,7 +38,11 @@ export default function DeletedGuidesPage() {
   };
 
   if (loading) {
-    return <div className="text-center py-12 text-gray-400 dark:text-slate-400">데이터를 불러오는 중...</div>;
+    return <LoadingState />;
+  }
+
+  if (error) {
+    return <ErrorState error={error} fallback="삭제된 글을 불러오지 못했습니다." onRetry={reload} />;
   }
 
   return (

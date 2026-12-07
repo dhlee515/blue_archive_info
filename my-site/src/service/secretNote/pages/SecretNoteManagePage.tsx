@@ -1,30 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import type { SecretNote } from '@/types/secretNote';
 import { SecretNoteRepository } from '@/repositories/secretNoteRepository';
+import { useAsyncData } from '@/hooks/useAsyncData';
+import { ErrorState, LoadingState } from '@/components/ui/PageStatus';
 import { TypeBadge } from '../plugins/TypeBadge';
 import { AppError } from '@/utils/AppError';
 
 export default function SecretNoteManagePage() {
-  const [notes, setNotes] = useState<SecretNote[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data, loading, error, reload, setData } = useAsyncData(() => SecretNoteRepository.getNotes(), []);
+  const notes = data ?? [];
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const data = await SecretNoteRepository.getNotes();
-        setNotes(data);
-      } catch (error) {
-        console.error('Failed to fetch secret notes:', error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
 
   const handleCopyLink = async (note: SecretNote) => {
     try {
@@ -43,7 +31,7 @@ export default function SecretNoteManagePage() {
     setRegeneratingId(id);
     try {
       const newSlug = await SecretNoteRepository.regenerateSlug(id);
-      setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, slug: newSlug } : n)));
+      setData((prev) => prev?.map((n) => (n.id === id ? { ...n, slug: newSlug } : n)));
     } catch (error) {
       console.error('Failed to regenerate slug:', error);
       alert('슬러그 재발급에 실패했습니다.');
@@ -57,7 +45,7 @@ export default function SecretNoteManagePage() {
     setDeletingId(id);
     try {
       await SecretNoteRepository.deleteNote(id);
-      setNotes((prev) => prev.filter((n) => n.id !== id));
+      setData((prev) => prev?.filter((n) => n.id !== id));
     } catch (error) {
       console.error('Failed to delete note:', error);
       // 이미 다른 사람이 지웠거나 권한이 없으면 그 이유를 보여 준다
@@ -92,7 +80,9 @@ export default function SecretNoteManagePage() {
       </div>
 
       {loading ? (
-        <div className="text-center py-12 text-gray-400 dark:text-slate-400">데이터를 불러오는 중...</div>
+        <LoadingState />
+      ) : error ? (
+        <ErrorState error={error} fallback="비밀 노트 목록을 불러오지 못했습니다." onRetry={reload} />
       ) : notes.length > 0 ? (
         <div className="flex flex-col">
           {notes.map((note) => (

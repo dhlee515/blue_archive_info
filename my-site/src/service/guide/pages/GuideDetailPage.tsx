@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router';
-import type { Guide, Category } from '@/types/guide';
 import { GuideRepository } from '@/repositories/guideRepository';
 import { CategoryRepository } from '@/repositories/categoryRepository';
 import { InternalCategoryRepository } from '@/repositories/internalCategoryRepository';
 import { useAuthStore, useCanEdit } from '@/stores/authStore';
+import { useAsyncData } from '@/hooks/useAsyncData';
+import { ErrorState, LoadingState } from '@/components/ui/PageStatus';
+import { nullIfNotFound } from '@/utils/AppError';
 import { canEditRole } from '@/utils/roles';
 import { sanitizeHtml } from '@/utils/sanitizeHtml';
 import '@/styles/editor.css';
@@ -17,9 +19,6 @@ export default function GuideDetailPage() {
   const isAuthLoading = useAuthStore((s) => s.isLoading);
   const canEdit = useCanEdit();
 
-  const [guide, setGuide] = useState<Guide | null>(null);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
 
   // "목록으로" 의 돌아갈 경로. navigate state.from 으로 referrer 전달 (예: /admin/notices).
@@ -27,38 +26,36 @@ export default function GuideDetailPage() {
   const fromState = (location.state as { from?: string } | null)?.from;
   const backTo = fromState ?? '/guide';
 
+  // 로그인 확인이 끝난 뒤에 부른다 (load = null 이면 기다림). 없는 글은 null, 네트워크 · 서버 오류는 error
+  const { data, loading, error, reload } = useAsyncData(
+    isAuthLoading
+      ? null
+      : async () => {
+          const guide = await nullIfNotFound(GuideRepository.getGuideById(id ?? ''));
+          if (!guide) return null;
+          // 내부 공지는 카테고리가 internal_categories 에 있다 (예전에는 공개 카테고리만 불러와 이름이 비었다)
+          const categories = guide.isInternal
+            ? await InternalCategoryRepository.getCategories()
+            : await CategoryRepository.getCategories();
+          return { guide, categories };
+        },
+    [id, user?.id, user?.role],
+  );
+  const guide = data?.guide ?? null;
+  const categories = data?.categories ?? [];
+
+  // 내부 공지는 editor/admin만 — 서버(RLS)가 이미 행을 주지 않지만, 행이 왔는데 권한이 없으면 내보낸다.
+  // 이동하기 전까지 내용을 한 번도 그리지 않도록 아래에서 blockedInternal 이면 로딩만 보여 준다.
+  const blockedInternal = guide !== null && guide.isInternal && !canEditRole(user?.role);
   useEffect(() => {
-    if (isAuthLoading) return;
-    async function fetchData() {
-      try {
-        if (!id) return;
-        const guideData = await GuideRepository.getGuideById(id);
-        // 내부 공지는 editor/admin만 접근 가능
-        if (guideData.isInternal) {
-          if (!canEditRole(user?.role)) {
-            if (!user) {
-              const redirect = encodeURIComponent(location.pathname + location.search);
-              navigate(`/login?redirect=${redirect}`, { replace: true });
-            } else {
-              navigate('/guide', { replace: true });
-            }
-            return;
-          }
-        }
-        // 내부 공지는 카테고리가 internal_categories 에 있다 (예전에는 공개 카테고리만 불러와 이름이 비었다)
-        const cats = guideData.isInternal
-          ? await InternalCategoryRepository.getCategories()
-          : await CategoryRepository.getCategories();
-        setGuide(guideData);
-        setCategories(cats);
-      } catch (error) {
-        console.error('Failed to fetch guide:', error);
-      } finally {
-        setLoading(false);
-      }
+    if (!blockedInternal) return;
+    if (!user) {
+      const redirect = encodeURIComponent(location.pathname + location.search);
+      navigate(`/login?redirect=${redirect}`, { replace: true });
+    } else {
+      navigate('/guide', { replace: true });
     }
-    fetchData();
-  }, [id, isAuthLoading, user, location.pathname, location.search, navigate]);
+  }, [blockedInternal, user, location.pathname, location.search, navigate]);
 
   const handleDelete = async () => {
     if (!guide || !user || !confirm('정말 삭제하시겠습니까?')) return;
@@ -76,8 +73,12 @@ export default function GuideDetailPage() {
     }
   };
 
-  if (loading) {
-    return <div className="text-center py-12 text-gray-400 dark:text-slate-400">데이터를 불러오는 중...</div>;
+  if (loading || blockedInternal) {
+    return <LoadingState />;
+  }
+
+  if (error) {
+    return <ErrorState error={error} fallback="정보글을 불러오지 못했습니다." onRetry={reload} />;
   }
 
   if (!guide) {

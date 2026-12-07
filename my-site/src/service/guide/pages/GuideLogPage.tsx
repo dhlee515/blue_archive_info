@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router';
-import type { GuideLog, GuideLogAction } from '@/types/guide';
+import type { GuideLogAction } from '@/types/guide';
 import { GuideRepository } from '@/repositories/guideRepository';
+import { useAsyncData } from '@/hooks/useAsyncData';
+import { ErrorState, LoadingState } from '@/components/ui/PageStatus';
+import { nullIfNotFound } from '@/utils/AppError';
 
 const ACTION_LABELS: Record<GuideLogAction, string> = {
   create: '생성',
@@ -19,43 +21,30 @@ const ACTION_COLORS: Record<GuideLogAction, string> = {
 
 export default function GuideLogPage() {
   const { id } = useParams<{ id: string }>();
-  const [logs, setLogs] = useState<GuideLog[]>([]);
-  const [guideTitle, setGuideTitle] = useState('');
-  /** 글이 soft delete 됨 (제목은 그대로 보여 줌) */
-  const [isDeleted, setIsDeleted] = useState(false);
-  /** 글 자체를 읽지 못함 (권한 · 실제 삭제) */
-  const [notFound, setNotFound] = useState(false);
-  const [isInternal, setIsInternal] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function fetchData() {
-      if (!id) return;
-      try {
-        const [logData, guide] = await Promise.all([
-          GuideRepository.getLogsByGuideId(id),
-          GuideRepository.getGuideById(id).catch(() => null),
-        ]);
-        setLogs(logData);
-        if (guide) {
-          setGuideTitle(guide.title);
-          // getGuideById 는 삭제된 글도 돌려주므로 deletedAt 으로 판단 (예전에는 삭제된 글도 "삭제된 글" 표시가 안 됐다)
-          setIsDeleted(guide.deletedAt !== null);
-          setIsInternal(guide.isInternal);
-        } else {
-          setNotFound(true);
-        }
-      } catch (error) {
-        console.error('Failed to fetch logs:', error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
+  const { data, loading, error, reload } = useAsyncData(async () => {
+    const [logs, guide] = await Promise.all([
+      GuideRepository.getLogsByGuideId(id ?? ''),
+      // 글을 읽지 못하면(권한 · 실제 삭제) null — 이력은 그대로 보여 준다. 네트워크 오류는 불러오기 실패
+      nullIfNotFound(GuideRepository.getGuideById(id ?? '')),
+    ]);
+    return { logs, guide };
   }, [id]);
 
+  const logs = data?.logs ?? [];
+  const guide = data?.guide ?? null;
+  const guideTitle = guide?.title ?? '';
+  /** 글이 soft delete 됨 (제목은 그대로 보여 줌) — getGuideById 는 삭제된 글도 돌려준다 */
+  const isDeleted = guide !== null && guide.deletedAt !== null;
+  /** 글 자체를 읽지 못함 (권한 · 실제 삭제) */
+  const notFound = guide === null;
+  const isInternal = guide?.isInternal ?? false;
+
   if (loading) {
-    return <div className="text-center py-12 text-gray-400 dark:text-slate-400">데이터를 불러오는 중...</div>;
+    return <LoadingState />;
+  }
+
+  if (error) {
+    return <ErrorState error={error} fallback="수정 이력을 불러오지 못했습니다." onRetry={reload} />;
   }
 
   return (

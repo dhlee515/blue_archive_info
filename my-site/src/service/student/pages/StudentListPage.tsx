@@ -1,6 +1,8 @@
-import { useState, useEffect, useMemo } from 'react';
-import type { Student, AttackType, ArmorType } from '@/types/student';
+import { useState, useMemo } from 'react';
+import type { AttackType, ArmorType } from '@/types/student';
 import { StudentRepository } from '@/repositories/studentRepository';
+import { useAsyncData } from '@/hooks/useAsyncData';
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/PageStatus';
 import { formatAttackType, formatArmorType, formatSchool } from '@/utils/format';
 import StudentCard from '../components/StudentCard';
 
@@ -12,28 +14,14 @@ const ATTACK_TYPES: AttackType[] = ['Explosive', 'Piercing', 'Mystic', 'Sonic'];
 const ARMOR_TYPES: ArmorType[] = ['LightArmor', 'HeavyArmor', 'Unarmed', 'ElasticArmor'];
 
 export default function StudentListPage() {
-  const [students, setStudents] = useState<Student[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data, loading, error, reload } = useAsyncData(() => StudentRepository.getStudents(), []);
+  const students = useMemo(() => data ?? [], [data]);
 
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
   const [attackFilter, setAttackFilter] = useState<AttackFilter>('all');
   const [armorFilter, setArmorFilter] = useState<ArmorFilter>('all');
   const [schoolFilter, setSchoolFilter] = useState<string>('all');
-
-  useEffect(() => {
-    async function fetchStudents() {
-      try {
-        const data = await StudentRepository.getStudents();
-        setStudents(data);
-      } catch (error) {
-        console.error('Failed to fetch students:', error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchStudents();
-  }, []);
 
   // 학교 목록 추출
   const schools = useMemo(() => {
@@ -141,7 +129,9 @@ export default function StudentListPage() {
 
       {/* 학생 그리드 */}
       {loading ? (
-        <div className="text-center py-12 text-gray-400 dark:text-slate-400">데이터를 불러오는 중...</div>
+        <LoadingState />
+      ) : error ? (
+        <ErrorState error={error} fallback="학생 목록을 불러오지 못했습니다." onRetry={reload} />
       ) : filtered.length > 0 ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 md:gap-4">
           {filtered.map((student) => (
@@ -149,9 +139,7 @@ export default function StudentListPage() {
           ))}
         </div>
       ) : (
-        <div className="text-center py-12 text-gray-400 dark:text-slate-400 border border-dashed border-gray-300 dark:border-slate-600 rounded-lg">
-          {hasActiveFilter ? '조건에 맞는 학생이 없습니다.' : '표시할 학생 데이터가 없습니다.'}
-        </div>
+        <EmptyState>{hasActiveFilter ? '조건에 맞는 학생이 없습니다.' : '표시할 학생 데이터가 없습니다.'}</EmptyState>
       )}
     </div>
   );

@@ -1,7 +1,7 @@
 // 카테고리 관리 공통 컴포넌트 — 외부/내부 카테고리 두 페이지가 repository, title 만
 // 다르고 UI 와 로직이 동일해서 prop 으로 흡수.
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import type { Category } from '@/types/guide';
 import {
   DndContext,
@@ -20,6 +20,8 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 
 import type { CategoryRepository as CategoryRepo } from '@/repositories/categoryRepository';
+import { useAsyncData } from '@/hooks/useAsyncData';
+import { ErrorState, LoadingState } from '@/components/ui/PageStatus';
 
 const PROTECTED = ['전체', '공지'];
 
@@ -134,8 +136,8 @@ export default function CategoryManager({
   repository: CategoryRepo;
   title: string;
 }) {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data, loading, error, reload, setData } = useAsyncData(() => repository.getCategories(), [repository]);
+  const categories = data ?? [];
   const [newName, setNewName] = useState('');
   const [adding, setAdding] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -148,22 +150,6 @@ export default function CategoryManager({
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
   );
 
-  useEffect(() => {
-    fetchCategories();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  async function fetchCategories() {
-    try {
-      const data = await repository.getCategories();
-      setCategories(data);
-    } catch (error) {
-      console.error('Failed to fetch categories:', error);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
@@ -175,15 +161,15 @@ export default function CategoryManager({
     const newCategories = [...categories];
     const [moved] = newCategories.splice(oldIndex, 1);
     newCategories.splice(newIndex, 0, moved);
-    setCategories(newCategories);
+    setData(newCategories);
 
     try {
       await repository.reorder(newCategories.map((c) => c.id));
-      await fetchCategories();
+      await reload();
     } catch (error) {
       console.error('Failed to reorder:', error);
       alert('순서 변경에 실패했습니다.');
-      await fetchCategories();
+      await reload();
     }
   };
 
@@ -194,7 +180,7 @@ export default function CategoryManager({
     try {
       await repository.createCategory(newName.trim());
       setNewName('');
-      await fetchCategories();
+      await reload();
     } catch (error) {
       console.error('Failed to create category:', error);
       alert('카테고리 추가에 실패했습니다.');
@@ -208,7 +194,7 @@ export default function CategoryManager({
     setDeletingId(id);
     try {
       await repository.deleteCategory(id);
-      await fetchCategories();
+      await reload();
     } catch (error) {
       console.error('Failed to delete category:', error);
       alert('카테고리 삭제에 실패했습니다.');
@@ -223,7 +209,7 @@ export default function CategoryManager({
     try {
       await repository.updateName(id, editingName.trim());
       setEditingId(null);
-      await fetchCategories();
+      await reload();
     } catch (error) {
       console.error('Failed to rename category:', error);
       alert('이름 변경에 실패했습니다.');
@@ -233,7 +219,11 @@ export default function CategoryManager({
   };
 
   if (loading) {
-    return <div className="text-center py-12 text-gray-400 dark:text-slate-400">데이터를 불러오는 중...</div>;
+    return <LoadingState />;
+  }
+
+  if (error) {
+    return <ErrorState error={error} fallback="카테고리를 불러오지 못했습니다." onRetry={reload} />;
   }
 
   return (

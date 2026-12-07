@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import type { UserProfile, UserRole } from '@/types/auth';
 import { AuthRepository } from '@/repositories/authRepository';
+import { useAsyncData } from '@/hooks/useAsyncData';
+import { ErrorState, LoadingState } from '@/components/ui/PageStatus';
 
 const ROLE_LABELS: Record<UserRole, string> = {
   admin: '관리자',
@@ -17,36 +19,23 @@ const ROLE_COLORS: Record<UserRole, string> = {
 };
 
 export default function UserManagePage() {
-  const [users, setUsers] = useState<UserProfile[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [updatingId, setUpdatingId] = useState<string | null>(null);
-  const [deactivatedUsers, setDeactivatedUsers] = useState<UserProfile[]>([]);
-
-  useEffect(() => {
-    fetchUsers();
+  const { data, loading, error, reload, setData } = useAsyncData(async () => {
+    const [users, deactivatedUsers] = await Promise.all([
+      AuthRepository.getAllUsers(),
+      AuthRepository.getDeactivatedUsers(),
+    ]);
+    return { users, deactivatedUsers };
   }, []);
-
-  async function fetchUsers() {
-    try {
-      const [active, deactivated] = await Promise.all([
-        AuthRepository.getAllUsers(),
-        AuthRepository.getDeactivatedUsers(),
-      ]);
-      setUsers(active);
-      setDeactivatedUsers(deactivated);
-    } catch (error) {
-      console.error('Failed to fetch users:', error);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const users = data?.users ?? [];
+  const deactivatedUsers = data?.deactivatedUsers ?? [];
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const handleDeactivate = async (userId: string) => {
     if (!confirm('정말 비활성화하시겠습니까?')) return;
     setUpdatingId(userId);
     try {
       await AuthRepository.deactivateUser(userId);
-      await fetchUsers();
+      await reload();
     } catch (error) {
       console.error('Failed to deactivate user:', error);
       alert('비활성화에 실패했습니다.');
@@ -59,7 +48,7 @@ export default function UserManagePage() {
     setUpdatingId(userId);
     try {
       await AuthRepository.reactivateUser(userId);
-      await fetchUsers();
+      await reload();
     } catch (error) {
       console.error('Failed to reactivate user:', error);
       alert('복원에 실패했습니다.');
@@ -72,9 +61,7 @@ export default function UserManagePage() {
     setUpdatingId(userId);
     try {
       await AuthRepository.updateUserRole(userId, newRole);
-      setUsers((prev) =>
-        prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u))
-      );
+      setData((prev) => prev && { ...prev, users: prev.users.map((u) => (u.id === userId ? { ...u, role: newRole } : u)) });
     } catch (error) {
       console.error('Failed to update role:', error);
       alert('역할 변경에 실패했습니다.');
@@ -87,7 +74,11 @@ export default function UserManagePage() {
   const activeUsers = users.filter((u) => u.role !== 'pending');
 
   if (loading) {
-    return <div className="text-center py-12 text-gray-400 dark:text-slate-400">데이터를 불러오는 중...</div>;
+    return <LoadingState />;
+  }
+
+  if (error) {
+    return <ErrorState error={error} fallback="유저 목록을 불러오지 못했습니다." onRetry={reload} />;
   }
 
   return (
