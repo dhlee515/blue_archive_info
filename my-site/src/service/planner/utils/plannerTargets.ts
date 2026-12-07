@@ -5,9 +5,47 @@
 // `level: {}` 이면 학생 EXP 가 NaN, `skills` 트랙 하나가 빠지면 플래너 화면이 깨졌다.
 //
 // 원칙: 고칠 수 있는 건 고치고, 쓸 수 없는 선택 항목만 뺀다. 모르는 필드는 그대로 둔다(새 버전 호환).
-// 기본값은 StudentCard 의 DEFAULT_* 와 같다 (선택 항목이 없으면 화면이 그 기본값을 보여 준다).
+// 선택 항목이 없으면 화면은 TARGET_DEFAULTS 를 보여 준다 (아래).
 
-import type { PlannerTargets } from '@/types/planner';
+import type {
+  BondRange,
+  GearRange,
+  PlannerTargets,
+  PotentialsRange,
+  SkillsRange,
+  WeaponRange,
+  WeaponStarRange,
+} from '@/types/planner';
+
+/**
+ * 선택 항목이 없을 때 화면이 보여 주는 값. 모두 current = target 이라 비용이 0 이다
+ * (계산기는 없는 항목을 건너뛰므로 화면 기본값과 결과가 같다). normalizeTargets 가 빠진 스킬 · 잠재 트랙을 채울 때도 쓴다.
+ * 공유 객체라 고치지 말고 새 객체로 바꿀 것.
+ */
+export const TARGET_DEFAULTS: {
+  readonly gear: GearRange;
+  readonly weapon: WeaponRange;
+  readonly weaponStar: WeaponStarRange;
+  readonly skills: SkillsRange;
+  readonly potentials: PotentialsRange;
+  readonly bond: BondRange;
+} = {
+  gear: { currentTier: 0, targetTier: 0 },
+  weapon: { currentLevel: 0, targetLevel: 0 },
+  weaponStar: { current: 1, target: 1 },
+  skills: {
+    ex: { current: 1, target: 1 },
+    normal: { current: 1, target: 1 },
+    passive: { current: 1, target: 1 },
+    sub: { current: 1, target: 1 },
+  },
+  potentials: {
+    hp: { current: 0, target: 0 },
+    attack: { current: 0, target: 0 },
+    crit: { current: 0, target: 0 },
+  },
+  bond: { current: 1, target: 1 },
+};
 
 type Obj = Record<string, unknown>;
 
@@ -25,11 +63,13 @@ function pair<A extends string, B extends string>(v: unknown, a: A, b: B): Recor
   return { [a]: x ?? y, [b]: y ?? x } as Record<A | B, number>;
 }
 
-/** 트랙 묶음 (skills · potentials) — 빠지거나 틀린 트랙은 기본값으로 채운다 */
-function tracks<K extends string>(v: unknown, keys: readonly K[], def: number): Record<K, { current: number; target: number }> | null {
+type Track = { current: number; target: number };
+
+/** 트랙 묶음 (skills · potentials) — 빠지거나 틀린 트랙은 기본값(의 사본)으로 채운다 */
+function tracks<K extends string>(v: unknown, defaults: Readonly<Record<K, Track>>): Record<K, Track> | null {
   if (!isObj(v)) return null;
-  const out = {} as Record<K, { current: number; target: number }>;
-  for (const k of keys) out[k] = pair(v[k], 'current', 'target') ?? { current: def, target: def };
+  const out = {} as Record<K, Track>;
+  for (const k of Object.keys(defaults) as K[]) out[k] = pair(v[k], 'current', 'target') ?? { ...defaults[k] };
   return out;
 }
 
@@ -63,8 +103,8 @@ export function normalizeTargets(raw: unknown): PlannerTargets {
   setOptional('weapon', pair(src.weapon, 'currentLevel', 'targetLevel'));
   setOptional('weaponStar', pair(src.weaponStar, 'current', 'target'));
   setOptional('bond', pair(src.bond, 'current', 'target'));
-  setOptional('skills', tracks(src.skills, ['ex', 'normal', 'passive', 'sub'] as const, 1));
-  setOptional('potentials', tracks(src.potentials, ['hp', 'attack', 'crit'] as const, 0));
+  setOptional('skills', tracks(src.skills, TARGET_DEFAULTS.skills));
+  setOptional('potentials', tracks(src.potentials, TARGET_DEFAULTS.potentials));
 
   if (src.equipment !== undefined) {
     const eq = isObj(src.equipment) ? src.equipment : null;

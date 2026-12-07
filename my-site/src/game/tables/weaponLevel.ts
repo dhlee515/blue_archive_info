@@ -11,6 +11,7 @@
 // 성급업(1→2→3→4성) 에 필요한 학생 엘레프 조각은 별도 리소스.
 
 import weaponLevelData from '@/data/planner/weapon_level.json';
+import type { WeaponRange, WeaponStarRange } from '@/types/planner';
 
 /**
  * 성급별 레벨 상한.
@@ -64,4 +65,18 @@ export function getWeaponMinLevelForStar(weaponStar: number): number {
   if (weaponStar < 5) return 0;
   if (weaponStar === 5) return 1;
   return WEAPON_STAR_MAX_LEVELS[weaponStar - 5] ?? 0;
+}
+
+/**
+ * 전무 성급을 바꿀 때 무기 레벨을 그 성급의 [최소, 최대] 안으로 맞춘다 (현재 · 목표 각각).
+ * 예: 목표를 전무 2성(6)으로 올리면 목표 레벨이 30 미만이면 30 으로, 성급을 내리면 새 최대로 내린다.
+ * 계산기는 이 제한을 검사하지 않는다 — 플래너 화면이 성급을 바꿀 때 이 함수로 맞춘다.
+ */
+export function clampWeaponToStar(weapon: WeaponRange, star: WeaponStarRange): WeaponRange {
+  const clamp = (level: number, s: number) =>
+    Math.max(getWeaponMinLevelForStar(s), Math.min(level, getWeaponMaxLevelForStar(s)));
+  return {
+    currentLevel: clamp(weapon.currentLevel, star.current),
+    targetLevel: clamp(weapon.targetLevel, star.target),
+  };
 }

@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { defaultTargets, normalizeTargets } from './plannerTargets';
+import { TARGET_DEFAULTS, defaultTargets, normalizeTargets } from './plannerTargets';
+
+describe('TARGET_DEFAULTS', () => {
+  it('화면 기본값은 모두 현재 = 목표 (비용 0 — 계산기가 없는 항목을 건너뛰는 것과 결과가 같다)', () => {
+    const { gear, weapon, weaponStar, skills, potentials, bond } = TARGET_DEFAULTS;
+    expect(gear.currentTier).toBe(gear.targetTier);
+    expect(weapon.currentLevel).toBe(weapon.targetLevel);
+    for (const r of [weaponStar, bond, ...Object.values(skills), ...Object.values(potentials)]) {
+      expect(r.current).toBe(r.target);
+    }
+  });
+
+  it('normalizeTargets 가 채운 트랙은 기본값의 사본 (고쳐도 기본값이 바뀌지 않게)', () => {
+    const out = normalizeTargets({ skills: {}, potentials: {} });
+    expect(out.skills).toEqual(TARGET_DEFAULTS.skills);
+    expect(out.skills?.ex).not.toBe(TARGET_DEFAULTS.skills.ex);
+    expect(out.potentials?.hp).not.toBe(TARGET_DEFAULTS.potentials.hp);
+  });
+});
 
 describe('defaultTargets', () => {
   it('레벨 1 → 1 만, 호출마다 새 객체 (한쪽을 고쳐도 다음 학생에 새지 않게)', () => {

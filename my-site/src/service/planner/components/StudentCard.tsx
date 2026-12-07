@@ -4,7 +4,7 @@ import type { SchaleDBStudent } from '@/types/schaledb';
 import type { PlannerStudent, PlannerTargets, GearRange, WeaponRange, WeaponStarRange, LevelRange, EquipmentTiers, SkillsRange, PotentialsRange, BondRange } from '@/types/planner';
 import { studentIconUrl } from '@/lib/schaledbImage';
 import { WEAPON_PART_SERIES, getBonusSeriesIdsFor } from '@/game/expItems';
-import { getWeaponMaxLevelForStar, getWeaponMinLevelForStar } from '@/game/tables/weaponLevel';
+import { clampWeaponToStar } from '@/game/tables/weaponLevel';
 import LevelTargetInput from './LevelTargetInput';
 import GearTargetInput from './GearTargetInput';
 import WeaponTargetInput from './WeaponTargetInput';
@@ -15,22 +15,7 @@ import PotentialTargetInput from './PotentialTargetInput';
 import BondTargetInput from './BondTargetInput';
 import SaveStatusLabel from './SaveStatusLabel';
 import { useManualSave } from '../hooks/useManualSave';
-
-const DEFAULT_GEAR: GearRange = { currentTier: 0, targetTier: 0 };
-const DEFAULT_WEAPON: WeaponRange = { currentLevel: 0, targetLevel: 0 };
-const DEFAULT_WEAPON_STAR: WeaponStarRange = { current: 1, target: 1 };
-const DEFAULT_SKILLS: SkillsRange = {
-  ex: { current: 1, target: 1 },
-  normal: { current: 1, target: 1 },
-  passive: { current: 1, target: 1 },
-  sub: { current: 1, target: 1 },
-};
-const DEFAULT_POTENTIALS: PotentialsRange = {
-  hp: { current: 0, target: 0 },
-  attack: { current: 0, target: 0 },
-  crit: { current: 0, target: 0 },
-};
-const DEFAULT_BOND: BondRange = { current: 1, target: 1 };
+import { TARGET_DEFAULTS } from '../utils/plannerTargets';
 
 interface Props {
   plannerStudent: PlannerStudent;
@@ -59,20 +44,8 @@ export default function StudentCard({ plannerStudent, student, onSaveTargets, on
     setTargets((t) => ({ ...t, weapon }));
   };
   const handleWeaponStarChange = (weaponStar: WeaponStarRange) => {
-    setTargets((t) => {
-      // 새 성급의 [min, max] 범위로 무기 레벨을 자동 보정.
-      // 예: 목표 단계를 "전무 2성" 으로 올리면 목표 무기 레벨이 30 미만이면 30 으로 끌어올림.
-      const newCurrentMin = getWeaponMinLevelForStar(weaponStar.current);
-      const newCurrentMax = getWeaponMaxLevelForStar(weaponStar.current);
-      const newTargetMin = getWeaponMinLevelForStar(weaponStar.target);
-      const newTargetMax = getWeaponMaxLevelForStar(weaponStar.target);
-      const prevWeapon = t.weapon ?? DEFAULT_WEAPON;
-      const clampedWeapon: WeaponRange = {
-        currentLevel: Math.max(newCurrentMin, Math.min(prevWeapon.currentLevel, newCurrentMax)),
-        targetLevel: Math.max(newTargetMin, Math.min(prevWeapon.targetLevel, newTargetMax)),
-      };
-      return { ...t, weaponStar, weapon: clampedWeapon };
-    });
+    // 새 성급의 [최소, 최대] 로 무기 레벨을 맞춘다 (예: 목표를 전무 2성으로 올리면 목표 레벨 30 미만 → 30)
+    setTargets((t) => ({ ...t, weaponStar, weapon: clampWeaponToStar(t.weapon ?? TARGET_DEFAULTS.weapon, weaponStar) }));
   };
   const handleEquipmentChange = (current: EquipmentTiers, target: EquipmentTiers) => {
     setTargets((t) => ({ ...t, equipment: { current, target } }));
@@ -153,7 +126,7 @@ export default function StudentCard({ plannerStudent, student, onSaveTargets, on
         {gearEnabled && (
           <Section title="애장품">
             <GearTargetInput
-              value={targets.gear ?? DEFAULT_GEAR}
+              value={targets.gear ?? TARGET_DEFAULTS.gear}
               onChange={handleGearChange}
             />
           </Section>
@@ -166,15 +139,15 @@ export default function StudentCard({ plannerStudent, student, onSaveTargets, on
             </div>
           )}
           <WeaponTargetInput
-            value={targets.weapon ?? DEFAULT_WEAPON}
-            weaponStar={targets.weaponStar ?? DEFAULT_WEAPON_STAR}
+            value={targets.weapon ?? TARGET_DEFAULTS.weapon}
+            weaponStar={targets.weaponStar ?? TARGET_DEFAULTS.weaponStar}
             onChange={handleWeaponChange}
           />
         </Section>
 
         <Section title="고유무기 성급 (학생 + 전무)">
           <WeaponStarInput
-            value={targets.weaponStar ?? DEFAULT_WEAPON_STAR}
+            value={targets.weaponStar ?? TARGET_DEFAULTS.weaponStar}
             onChange={handleWeaponStarChange}
           />
         </Section>
@@ -193,7 +166,7 @@ export default function StudentCard({ plannerStudent, student, onSaveTargets, on
         <div className="md:col-span-2">
           <Section title="스킬 (EX 1~5 / 기본·강화·서브 1~10)">
             <SkillTargetInput
-              value={targets.skills ?? DEFAULT_SKILLS}
+              value={targets.skills ?? TARGET_DEFAULTS.skills}
               onChange={handleSkillsChange}
             />
           </Section>
@@ -202,7 +175,7 @@ export default function StudentCard({ plannerStudent, student, onSaveTargets, on
         <div className="md:col-span-2">
           <Section title="잠재력 강화 (체력 / 공격 / 치명, 0~25)">
             <PotentialTargetInput
-              value={targets.potentials ?? DEFAULT_POTENTIALS}
+              value={targets.potentials ?? TARGET_DEFAULTS.potentials}
               onChange={handlePotentialsChange}
             />
           </Section>
@@ -211,7 +184,7 @@ export default function StudentCard({ plannerStudent, student, onSaveTargets, on
         <div className="md:col-span-2">
           <Section title="인연랭크">
             <BondTargetInput
-              value={targets.bond ?? DEFAULT_BOND}
+              value={targets.bond ?? TARGET_DEFAULTS.bond}
               onChange={handleBondChange}
               memoryLobbyRank={student?.MemoryLobby?.[0] ?? 0}
             />
