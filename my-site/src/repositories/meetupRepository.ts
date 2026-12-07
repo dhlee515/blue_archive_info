@@ -8,6 +8,7 @@ import type {
 import { supabase } from '@/lib/supabase';
 import { AppError } from '@/utils/AppError';
 import { requireChanged, updateWithLock } from './writeChecks';
+import { requireRow } from './readChecks';
 import {
   buildPublicSnapshot,
   computeSettlement,
@@ -98,17 +99,12 @@ export class MeetupRepository {
     return (data ?? []).map(MeetupRepository.toLedger);
   }
 
-  /** 장부 하나 (삭제된 장부는 NOT_FOUND) */
+  /** 장부 하나 (삭제된 장부 · 잘못된 id 는 NOT_FOUND, 네트워크 · 서버 오류는 API_ERROR) */
   static async getLedgerById(id: string): Promise<MeetupLedger> {
-    const { data, error } = await supabase
-      .from(TABLE)
-      .select('*')
-      .eq('id', id)
-      .is('deleted_at', null)
-      .maybeSingle();
-
-    if (error) throw new AppError('모임 장부를 불러오지 못했습니다.', 'API_ERROR', error);
-    if (!data) throw new AppError('모임 장부를 찾을 수 없습니다.', 'NOT_FOUND');
+    const data = requireRow(
+      await supabase.from(TABLE).select('*').eq('id', id).is('deleted_at', null).maybeSingle(),
+      { fail: '모임 장부를 불러오지 못했습니다.', notFound: '모임 장부를 찾을 수 없습니다.' },
+    );
 
     return MeetupRepository.toLedger(data);
   }

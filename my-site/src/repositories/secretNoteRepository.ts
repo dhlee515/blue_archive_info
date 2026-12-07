@@ -2,6 +2,7 @@ import type { NoteType, SecretNote, SecretNoteFormData } from '@/types/secretNot
 import { supabase } from '@/lib/supabase';
 import { AppError } from '@/utils/AppError';
 import { requireChanged, updateWithLock } from './writeChecks';
+import { requireRow } from './readChecks';
 import { encodeContent, decodeContent } from '@/utils/contentCodec';
 // codec 만 (React · 편집기 없음) — 화면 레지스트리를 import 하면 데이터 계층이 Tiptap 까지 끌고 왔다
 import { getCodec } from '@/service/secretNote/plugins/codecs';
@@ -43,13 +44,10 @@ export class SecretNoteRepository {
    * 특정 비밀 노트를 가져옵니다. (편집 화면용, 부관리자 이상)
    */
   static async getNoteById(id: string): Promise<SecretNote> {
-    const { data, error } = await supabase
-      .from('secret_notes')
-      .select('*')
-      .eq('id', id)
-      .single();
-
-    if (error || !data) throw new AppError('비밀 노트를 찾을 수 없습니다.', 'NOT_FOUND', error);
+    const data = requireRow(
+      await supabase.from('secret_notes').select('*').eq('id', id).maybeSingle(),
+      { fail: '비밀 노트를 불러오지 못했습니다.', notFound: '비밀 노트를 찾을 수 없습니다.' },
+    );
 
     return SecretNoteRepository.toNote(data);
   }

@@ -4,6 +4,7 @@ import { AppError } from '@/utils/AppError';
 import { encodeContent, decodeContent } from '@/utils/contentCodec';
 import { restInsert, restUpdateCount } from '@/lib/supabaseRest';
 import { ImageRepository } from '@/repositories/imageRepository';
+import { requireRow } from './readChecks';
 
 export class GuideRepository {
   /**
@@ -40,16 +41,14 @@ export class GuideRepository {
   }
 
   /**
-   * 특정 가이드를 가져옵니다.
+   * 특정 가이드를 가져옵니다 (삭제된 글도 — deletedAt 으로 구분).
+   * 없거나 볼 수 없으면 NOT_FOUND, 네트워크 · 서버 오류는 API_ERROR (readChecks.requireRow).
    */
   static async getGuideById(id: string): Promise<Guide> {
-    const { data, error } = await supabase
-      .from('guides')
-      .select('*')
-      .eq('id', id)
-      .single();
-
-    if (error || !data) throw new AppError('가이드를 찾을 수 없습니다.', 'NOT_FOUND', error);
+    const data = requireRow(
+      await supabase.from('guides').select('*').eq('id', id).maybeSingle(),
+      { fail: '정보글을 불러오지 못했습니다.', notFound: '가이드를 찾을 수 없습니다.' },
+    );
 
     const { data: profile } = await supabase
       .from('profiles')
