@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation, Link } from 'react-router';
 import type { Guide, Category } from '@/types/guide';
 import { GuideRepository } from '@/repositories/guideRepository';
 import { CategoryRepository } from '@/repositories/categoryRepository';
+import { InternalCategoryRepository } from '@/repositories/internalCategoryRepository';
 import { useAuthStore, useCanEdit } from '@/stores/authStore';
 import { canEditRole } from '@/utils/roles';
 import { sanitizeHtml } from '@/utils/sanitizeHtml';
@@ -31,10 +32,7 @@ export default function GuideDetailPage() {
     async function fetchData() {
       try {
         if (!id) return;
-        const [guideData, cats] = await Promise.all([
-          GuideRepository.getGuideById(id),
-          CategoryRepository.getCategories(),
-        ]);
+        const guideData = await GuideRepository.getGuideById(id);
         // 내부 공지는 editor/admin만 접근 가능
         if (guideData.isInternal) {
           if (!canEditRole(user?.role)) {
@@ -47,6 +45,10 @@ export default function GuideDetailPage() {
             return;
           }
         }
+        // 내부 공지는 카테고리가 internal_categories 에 있다 (예전에는 공개 카테고리만 불러와 이름이 비었다)
+        const cats = guideData.isInternal
+          ? await InternalCategoryRepository.getCategories()
+          : await CategoryRepository.getCategories();
         setGuide(guideData);
         setCategories(cats);
       } catch (error) {
@@ -64,7 +66,8 @@ export default function GuideDetailPage() {
     setDeleting(true);
     try {
       await GuideRepository.deleteGuide(guide.id, user.id);
-      navigate('/guide');
+      // 내부 공지는 내부 공지 목록으로
+      navigate(guide.isInternal ? '/admin/notices' : '/guide');
     } catch (error) {
       console.error('Failed to delete guide:', error);
       alert('삭제에 실패했습니다.');

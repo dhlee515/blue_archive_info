@@ -1,4 +1,4 @@
-import type { Guide, GuideFormData, GuideLog } from '@/types/guide';
+import type { Guide, GuideFormData, GuideLog, GuideLogAction } from '@/types/guide';
 import { supabase } from '@/lib/supabase';
 import { AppError } from '@/utils/AppError';
 import { encodeContent, decodeContent } from '@/utils/contentCodec';
@@ -207,13 +207,13 @@ export class GuideRepository {
         guideId: row.guide_id as string,
         editorId: row.editor_id as string,
         editorNickname: profiles?.nickname ?? '',
-        action: row.action as 'create' | 'update' | 'delete',
+        action: row.action as GuideLogAction,
         createdAt: row.created_at as string,
       };
     });
   }
 
-  private static async insertLog(guideId: string, editorId: string, action: string): Promise<void> {
+  private static async insertLog(guideId: string, editorId: string, action: GuideLogAction): Promise<void> {
     try {
       await restInsert('guide_logs', { guide_id: guideId, editor_id: editorId, action }, '가이드 로그 기록에 실패했습니다.');
     } catch (e) {
@@ -235,6 +235,7 @@ export class GuideRepository {
       isInternal: (row.is_internal as boolean) ?? false,
       createdAt: row.created_at as string,
       updatedAt: row.updated_at as string,
+      deletedAt: (row.deleted_at as string | null) ?? null,
     };
   }
 }
