@@ -4,7 +4,7 @@ import { Check, Loader2, Search, X, ScanLine, Save } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { isTauri } from '@/lib/runtime';
 import type { InventoryMap } from '@/types/planner';
-import { buildInventoryCatalog } from '../utils/inventoryCatalog';
+import { buildInventoryCatalog, elephIdsWithHoldings } from '../utils/inventoryCatalog';
 import { getMaterialInfo } from '../utils/materialInfo';
 import { getPlannerRepo } from '../utils/plannerRepoFactory';
 import { usePlannerReloadKey } from '../utils/plannerEvents';
@@ -25,6 +25,11 @@ export default function InventoryPage() {
   const [gameData, setGameData] = useState(EMPTY_GAME_DATA);
   const { students: studentsData, items: itemsData, equipment: equipmentData } = gameData;
   const [inventory, setInventory] = useState<InventoryMap>({});
+  /**
+   * 엘레프 칸을 보여 줄 학생 id — 플래너 학생 + 불러올 때 보유량이 있던 엘레프.
+   * 입력 중인 값(inventory)으로 계산하면 0 을 치는 순간 칸이 사라지므로 불러올 때만 정한다.
+   */
+  const [elephIds, setElephIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -38,14 +43,17 @@ export default function InventoryPage() {
     let mounted = true;
     (async () => {
       try {
-        const [gd, inv] = await Promise.all([
+        const [gd, inv, planner] = await Promise.all([
           loadPlannerGameData(),
           repo.getInventory(),
+          // 엘레프 칸 목록에만 쓰므로 실패해도 인벤토리는 보여 준다 (보유량 있는 엘레프만 표시)
+          repo.getStudents().catch(() => []),
         ]);
         if (!mounted) return;
         setGameData(gd);
         setInventory(inv);
         savedRef.current = inv;
+        setElephIds([...planner.map((p) => p.studentId), ...elephIdsWithHoldings(inv, gd.items)]);
       } catch (e) {
         console.error(e);
         if (mounted) setError('인벤토리 데이터를 불러오지 못했습니다.');
@@ -93,8 +101,8 @@ export default function InventoryPage() {
   }, [isDirty]);
 
   const catalog = useMemo(
-    () => buildInventoryCatalog(equipmentData, studentsData, itemsData),
-    [equipmentData, studentsData, itemsData],
+    () => buildInventoryCatalog(equipmentData, studentsData, itemsData, elephIds),
+    [equipmentData, studentsData, itemsData, elephIds],
   );
 
   // OCR 매칭용 — 모든 인벤토리 키 → MaterialInfo 맵
@@ -183,6 +191,10 @@ export default function InventoryPage() {
           onAfterImport={(backup) => {
             setInventory(backup.inventory);
             savedRef.current = backup.inventory;
+            setElephIds([
+              ...backup.students.map((s) => s.studentId),
+              ...elephIdsWithHoldings(backup.inventory, itemsData),
+            ]);
           }}
         />
         {isTauri() && (
