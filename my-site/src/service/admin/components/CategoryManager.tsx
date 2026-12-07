@@ -19,15 +19,9 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
-const PROTECTED = ['전체', '공지'];
+import type { CategoryRepository as CategoryRepo } from '@/repositories/categoryRepository';
 
-export interface CategoryRepo {
-  getCategories(): Promise<Category[]>;
-  createCategory(name: string): Promise<Category>;
-  updateName(id: string, name: string): Promise<void>;
-  reorder(orderedIds: string[]): Promise<void>;
-  deleteCategory(id: string): Promise<void>;
-}
+const PROTECTED = ['전체', '공지'];
 
 function SortableItem({
   cat,
