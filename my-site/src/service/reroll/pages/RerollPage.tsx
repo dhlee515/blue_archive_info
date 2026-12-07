@@ -5,6 +5,7 @@ import { StudentRepository } from '@/repositories/studentRepository';
 import type { Student } from '@/types/student';
 import type { RerollCategory, RerollRegion } from '@/types/reroll';
 import { REROLL_REGIONS, normalizeRerollRegion } from '@/types/reroll';
+import { todayKst } from '@/utils/date';
 import RerollCategoryRow from '../components/RerollCategoryRow';
 import rerollDataKr from '@/data/reroll.kr.json';
 import rerollDataJp from '@/data/reroll.jp.json';
@@ -51,6 +52,9 @@ export default function RerollPage() {
   const [pyroxene, setPyroxene] = useState('');
   const [price, setPrice] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  /** 다시 시도 버튼이 올려 학생 데이터를 다시 불러오게 하는 값 */
+  const [reloadKey, setReloadKey] = useState(0);
   const [capturing, setCapturing] = useState(false);
   const captureRef = useRef<HTMLDivElement>(null);
 
@@ -73,17 +77,32 @@ export default function RerollPage() {
     [rerollData],
   );
 
-  // 학생 데이터는 한 번만 fetch
+  // 학생 데이터는 한 번만 fetch (실패하면 다시 시도 버튼으로 재요청)
   useEffect(() => {
-    StudentRepository.getStudents().then((list) => {
-      const idMap = new Map<number, Student>();
-      for (const s of list) {
-        idMap.set(s.schaleId, s);
-      }
-      setStudents(idMap);
-      setLoading(false);
-    });
-  }, []);
+    let mounted = true;
+    setLoading(true);
+    setLoadError(false);
+    StudentRepository.getStudents()
+      .then((list) => {
+        if (!mounted) return;
+        const idMap = new Map<number, Student>();
+        for (const s of list) {
+          idMap.set(s.schaleId, s);
+        }
+        setStudents(idMap);
+      })
+      .catch((err) => {
+        // SchaleDB 접속 불가 + 캐시 없음 — 예전에는 catch 가 없어 "로딩 중" 에서 멈췄다
+        console.error('Failed to load students:', err);
+        if (mounted) setLoadError(true);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [reloadKey]);
 
   // 이름 → schaleId 매핑은 region 변경 시 재계산 (표에 있는 학생만)
   const nameToId = useMemo(() => {
@@ -192,7 +211,7 @@ export default function RerollPage() {
         },
       });
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayKst();
       const link = document.createElement('a');
       link.download = `리세계_추천_${region.toUpperCase()}_${today}.png`;
       link.href = dataUrl;
@@ -223,6 +242,20 @@ export default function RerollPage() {
     return (
       <div className="text-center py-12 text-gray-400 dark:text-slate-500">
         로딩 중...
+      </div>
+    );
+  }
+  if (loadError) {
+    return (
+      <div className="text-center py-12">
+        <p className="text-gray-500 dark:text-slate-400 mb-4">학생 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+        <button
+          type="button"
+          onClick={() => setReloadKey((k) => k + 1)}
+          className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold"
+        >
+          다시 시도
+        </button>
       </div>
     );
   }
