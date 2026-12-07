@@ -149,6 +149,8 @@ export default function MeetupLedgerPage() {
   const readOnly = !isAdmin && !isLedgerTreasurer;
   const isTreasurerRow = (p: MeetupParticipant) => !!p.userId && treasurerIds.includes(p.userId);
   const locked = ledger.status === 'closed' || readOnly;
+  // 저장 중에는 입력도 막는다 — 응답이 오면 화면 데이터를 저장된 값으로 바꾸므로, 그 사이 입력은 경고 없이 사라졌다
+  const editLocked = locked || saving;
   const period = normalizePeriod(startDate, endDate);
   const periodErr = periodError(startDate, endDate);
   const canSave = !saving && issues.length === 0 && title.trim() !== '' && !periodErr;
@@ -249,7 +251,8 @@ export default function MeetupLedgerPage() {
 
   // ── 저장 · 상태 ──
   const handleSave = async (nextStatus?: MeetupLedgerStatus) => {
-    if (!id || !canSave) return;
+    // 공유 변경과 동시에 보내면 둘 다 같은 updated_at 으로 잠금 비교해 한쪽이 자기 자신과 충돌한다
+    if (!id || !canSave || shareBusy) return;
     setSaving(true);
     setSaveError(null);
     try {
@@ -284,15 +287,36 @@ export default function MeetupLedgerPage() {
     }
   };
 
-  const handleStatus = (next: MeetupLedgerStatus) => {
-    if (next === 'closed' && !confirm('정산 완료로 바꾸면 장부 편집이 잠깁니다. (다시 열기 가능)')) return;
-    handleSave(next);
+  /** 정산 완료 — 지금 편집 내용과 함께 저장 (검증을 통과해야 함) */
+  const handleClose = () => {
+    if (!confirm('정산 완료로 바꾸면 장부 편집이 잠깁니다. (다시 열기 가능)')) return;
+    handleSave('closed');
+  };
+
+  /**
+   * 다시 열기 — 상태만 바꾼다. 닫힌 장부는 편집이 잠겨 있어 고칠 수 없으므로, 검증 오류가 생긴 장부(옛 데이터 변환 등)도
+   * 열 수 있어야 한다. 장부 내용과 공개 결산은 닫을 때 그대로 남는다.
+   */
+  const handleReopen = async () => {
+    if (!id || saving || shareBusy) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const r = await MeetupRepository.setStatus(id, 'open', ledger.updatedAt);
+      setLedger({ ...ledger, status: r.status, updatedAt: r.updatedAt });
+    } catch (error) {
+      console.error('Failed to reopen ledger:', error);
+      if (error instanceof AppError && (error.code === 'CONFLICT' || error.code === 'NOT_FOUND')) setSaveError(error.message);
+      else alert('다시 열기에 실패했습니다.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   // ── 공개 ──
   const shareUrl = `${window.location.origin}/m/${ledger.slug}`;
   const handleShareToggle = async () => {
-    if (!id) return;
+    if (!id || saving) return;
     setShareBusy(true);
     setSaveError(null);
     try {
@@ -307,7 +331,7 @@ export default function MeetupLedgerPage() {
     }
   };
   const handleRegenerate = async () => {
-    if (!id || !confirm('기존 링크가 즉시 막힙니다. 새 링크를 발급하시겠습니까?')) return;
+    if (!id || saving || !confirm('기존 링크가 즉시 막힙니다. 새 링크를 발급하시겠습니까?')) return;
     setShareBusy(true);
     setSaveError(null);
     try {
@@ -348,38 +372,38 @@ export default function MeetupLedgerPage() {
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            disabled={locked}
+            disabled={editLocked}
             placeholder="모임 이름"
             className={`flex-1 min-w-0 text-xl md:text-2xl font-extrabold text-blue-900 dark:text-blue-300 bg-transparent border-b border-transparent hover:border-gray-300 focus:border-teal-500 dark:hover:border-slate-600 focus:outline-none py-1 disabled:opacity-80 ${title.trim() ? '' : 'border-red-400'}`}
           />
           <div className="flex items-center gap-2 flex-wrap">
             <div className="flex items-center gap-1.5">
-              <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} disabled={locked} aria-label="시작일" className={inputCls} />
+              <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} disabled={editLocked} aria-label="시작일" className={inputCls} />
               <span className="text-gray-400 dark:text-slate-500">~</span>
               <input
                 type="date"
                 value={endDate}
                 min={startDate || undefined}
                 onChange={(e) => setEndDate(e.target.value)}
-                disabled={locked}
+                disabled={editLocked}
                 aria-label="끝일 (하루 모임이면 비워 두세요)"
                 title="하루 모임이면 비워 두세요"
                 className={`${inputCls} ${periodErr ? errorRing : ''}`}
               />
             </div>
             {readOnly ? null : ledger.status === 'closed' ? (
-              <button onClick={() => handleStatus('open')} disabled={saving} className={`${smallBtn} bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:hover:bg-slate-600`}>
+              <button onClick={handleReopen} disabled={saving || shareBusy} className={`${smallBtn} bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:hover:bg-slate-600`}>
                 다시 열기
               </button>
             ) : (
-              <button onClick={() => handleStatus('closed')} disabled={!canSave} className={`${smallBtn} bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:hover:bg-slate-600`}>
+              <button onClick={handleClose} disabled={!canSave || shareBusy} className={`${smallBtn} bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:hover:bg-slate-600`}>
                 정산 완료 처리
               </button>
             )}
             {!readOnly && (
               <button
                 onClick={() => handleSave()}
-                disabled={!canSave || !isDirty}
+                disabled={!canSave || !isDirty || shareBusy}
                 className="hidden md:inline-flex items-center gap-1 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold py-2 px-4 rounded-lg transition-colors text-sm"
               >
                 {savedFlash && !isDirty && <Check size={16} />}
@@ -429,7 +453,7 @@ export default function MeetupLedgerPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-4 md:gap-6 items-start">
         {/* 왼쪽: 입력 */}
-        <fieldset disabled={locked} className="min-w-0 flex flex-col gap-4 md:gap-6 border-0 p-0 m-0">
+        <fieldset disabled={editLocked} className="min-w-0 flex flex-col gap-4 md:gap-6 border-0 p-0 m-0">
           {/* 참가자 */}
           <SectionCard
             title={`참가자 ${data.participants.length}명`}
@@ -729,7 +753,7 @@ export default function MeetupLedgerPage() {
           <SectionCard title="공개 결산 링크">
             <div className="flex flex-col gap-2 text-sm">
               <label className="inline-flex items-center gap-2 text-gray-700 dark:text-slate-300">
-                <input type="checkbox" checked={ledger.shareEnabled} disabled={shareBusy || readOnly} onChange={handleShareToggle} />
+                <input type="checkbox" checked={ledger.shareEnabled} disabled={shareBusy || saving || readOnly} onChange={handleShareToggle} />
                 링크로 결산 공개{readOnly && <span className="text-xs text-gray-400 dark:text-slate-500">(관리자만 변경)</span>}
               </label>
               <p className="text-xs text-gray-500 dark:text-slate-400">
@@ -752,7 +776,7 @@ export default function MeetupLedgerPage() {
                   <button
                     type="button"
                     onClick={handleRegenerate}
-                    disabled={shareBusy}
+                    disabled={shareBusy || saving}
                     title="링크 재발급"
                     className={`${smallBtn} bg-yellow-50 dark:bg-yellow-900/40 text-yellow-700 dark:text-yellow-300 hover:bg-yellow-100`}
                   >
@@ -786,7 +810,7 @@ export default function MeetupLedgerPage() {
           <button
             type="button"
             onClick={() => handleSave()}
-            disabled={!canSave || !isDirty}
+            disabled={!canSave || !isDirty || shareBusy}
             className="shrink-0 inline-flex items-center gap-1 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold py-2 px-4 rounded-lg transition-colors text-sm"
           >
             {savedFlash && !isDirty && <Check size={16} />}
