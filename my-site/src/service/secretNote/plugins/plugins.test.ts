@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { NoteType } from '@/types/secretNote';
 import { getCodec } from './codecs';
 import { CURATED_LUCIDE_ICONS, lucideIconByName } from './rules/icons';
+import { rulesCodec } from './rules/codec';
 
 describe('노트 codec', () => {
   it('자유 본문: HTML 이 content 로 왕복', () => {
@@ -18,6 +19,21 @@ describe('노트 codec', () => {
     expect(saved).toEqual({ content: '', structuredData: data });
     expect(codec.deserialize(saved)).toEqual(data);
     expect(codec.deserialize({ content: '', structuredData: null })).toEqual({ heading: '', sections: [] });
+  });
+
+  it('규칙 공지: 예전 노트의 빠진 섹션 · 항목 id 를 불러올 때 채운다 (원본은 그대로, id 가 다 있으면 같은 객체)', () => {
+    const item = { icon: '📌', color: 'blue', title: '규칙' } as const;
+    const old = { heading: '', sections: [{ label: 'A', items: [item, { ...item, id: 'i2' }] }, { id: 's2', label: 'B', items: [] }] };
+    const loaded = rulesCodec.deserialize({ content: '', structuredData: old });
+
+    expect(loaded.sections[0].id).toBeTruthy();
+    expect(loaded.sections[0].items[0].id).toBeTruthy();
+    expect(loaded.sections[0].items[1]).toBe(old.sections[0].items[1]);
+    expect(loaded.sections[1]).toBe(old.sections[1]);
+    expect(old.sections[0]).not.toHaveProperty('id');
+    expect(old.sections[0].items[0]).not.toHaveProperty('id');
+
+    expect(rulesCodec.deserialize({ content: '', structuredData: loaded })).toBe(loaded);
   });
 
   it('createEmpty 는 매번 새 객체 (편집 중 수정이 다음 새 노트로 새지 않게)', () => {

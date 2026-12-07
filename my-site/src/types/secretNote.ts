@@ -15,8 +15,8 @@ export type RuleIcon = string;
 
 /** 규칙 행 하나 */
 export interface RuleItem {
-  /** React key + 행 swap 시 stable identity. 신규 생성 = crypto.randomUUID().
-   *  기존 노트는 id 없음 — editor/viewer 마운트 시 lazy 부여 (옵셔널). */
+  /** React key + 행 swap 시 stable identity. 신규 생성 = newId().
+   *  예전 노트는 저장된 값에 id 가 없다 — rules codec 의 deserialize 가 불러올 때 채운다 (옵셔널). */
   id?: string;
   icon: RuleIcon;
   color: RuleColor;

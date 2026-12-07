@@ -17,28 +17,7 @@ interface Props {
 export default function RulesEditor({ value, onChange }: Props) {
   const update = (patch: Partial<RulesData>) => onChange({ ...value, ...patch });
 
-  // 마운트 시 1회 — id 없는 section/item 에 lazy 부여. 기존 노트 호환.
-  // 부여만으로는 DB 변경 X (사용자 저장 시점에 자연 마이그레이션).
-  useEffect(() => {
-    let mutated = false;
-    const sections = value.sections.map((s) => {
-      let sId = s.id;
-      if (!sId) {
-        sId = newId();
-        mutated = true;
-      }
-      const items = s.items.map((it) => {
-        if (!it.id) {
-          mutated = true;
-          return { ...it, id: newId() };
-        }
-        return it;
-      });
-      return sId !== s.id || items !== s.items ? { ...s, id: sId, items } : s;
-    });
-    if (mutated) update({ sections });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // 예전 노트의 빠진 id 는 rules codec 의 deserialize 가 불러올 때 채운다
 
   // 섹션 조작
   const addSection = () => update({
