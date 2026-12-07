@@ -218,6 +218,7 @@ export default function RerollPage() {
       link.click();
     } catch (err) {
       console.error('이미지 캡처 실패:', err);
+      alert('이미지를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
       wrapper.style.cssText = origWrapperStyle;
       container.style.cssText = origContainerStyle;

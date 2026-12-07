@@ -353,7 +353,11 @@ export function TransferList({
       }
       document.body.removeChild(ta);
     }
-    if (!ok) return;
+    if (!ok) {
+      // 두 방법 모두 막힌 브라우저 — 아무 반응이 없으면 복사된 줄 안다
+      alert(`복사하지 못했습니다. 금액 ${amount.toLocaleString('ko-KR')}원을 직접 입력해 주세요.`);
+      return;
+    }
     setCopied(i);
     setTimeout(() => setCopied((c) => (c === i ? null : c)), 1500);
   };
