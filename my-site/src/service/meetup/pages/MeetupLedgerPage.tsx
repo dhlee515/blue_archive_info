@@ -15,7 +15,6 @@ import { MeetupRepository } from '@/repositories/meetupRepository';
 import NumberInput from '@/components/form/NumberInput';
 import { AppError } from '@/utils/AppError';
 import { useAuthStore, useIsAdmin } from '@/stores/authStore';
-import { newId } from '@/utils/id';
 import {
   CATEGORY_LABELS,
   EXPENSE_CATEGORIES,
@@ -27,11 +26,11 @@ import {
   normalizePeriod,
   periodError,
   summaryText,
-  toggleAbsent,
   transferTitle,
   validateLedger,
   won,
 } from '../utils/meetupSettlement';
+import * as edits from '../utils/ledgerEdits';
 import { BalanceList, SectionCard, SummaryGrid, TransferList } from '../components/SettlementSections';
 import MemberPickerModal from '../components/MemberPickerModal';
 import type { UserProfile } from '@/types/auth';
@@ -140,114 +139,60 @@ export default function MeetupLedgerPage() {
   const hasTreasurer = !!data.treasurerId;
   /** 지출 = 이벤트 (고기 1차 · 노래방 2차 …) — 참가자 행에서 참석 칩으로도 보여 준다 */
   const events = data.expenses;
-  const pName = (pid: string) => data.participants.find((p) => p.id === pid)?.name.trim() || '(이름 없음)';
+  const eventName = edits.eventName;
 
+  // 장부를 바꾸는 규칙은 utils/ledgerEdits (순수 함수 · 테스트). 여기서는 확인창과 상태 반영만.
   const update = (fn: (d: MeetupLedgerData) => MeetupLedgerData) => setData((d) => (d ? fn(d) : d));
 
   // ── 참가자 ──
-  /** 회원을 참가자로 추가. 닉네임은 추가 시점 값을 복사하고, 장부 안에서 겹치면 " (2)" 를 붙인다 (회원가입 시 닉네임 중복을 막지 않음) */
-  const addMembers = (members: UserProfile[]) => {
-    const taken = new Set(data.participants.map((p) => p.name.trim()));
-    const uniqueName = (nickname: string) => {
-      const base = nickname.trim() || '(닉네임 없음)';
-      let name = base;
-      for (let k = 2; taken.has(name); k++) name = `${base} (${k})`;
-      taken.add(name);
-      return name;
-    };
-    const added: MeetupParticipant[] = members.map((m) => ({
-      id: newId(),
-      userId: m.id,
-      name: uniqueName(m.nickname),
-      prepaid: 0,
-      settledAmount: null,
-      memo: '',
-    }));
-    // 기존 이벤트에는 자동으로 참석 (빠진 사람만 저장하므로 따로 할 일 없음)
-    update((d) => ({ ...d, participants: [...d.participants, ...added] }));
-  };
-  /**
-   * hub 모드에서 정산 완료로 표시된 사람 수(◉ 제외). 완료 기록은 그때 ◉ 기준의 금액이라, ◉ 를 바꾸면
-   * 완료 송금의 받는 사람이 새 ◉ 로 바뀌고 차액 · 통장 잔액도 새 ◉ 기준으로 다시 계산된다 (계산 방식은 그대로)
-   */
-  const settledMarks =
-    result.transferMode === 'hub'
-      ? data.participants.filter((p) => p.id !== data.treasurerId && p.settledAmount !== null).length
-      : 0;
+  const addMembers = (members: UserProfile[]) => update((d) => edits.addMembers(d, members));
+  /** ◉ 를 바꾸기 전 확인 — hub 정산 완료 기록은 그때 ◉ 기준 금액이라 새 ◉ 기준으로 다시 계산된다 */
+  const settledMarks = edits.settledMarkCount(data, result.transferMode);
   const confirmTreasurerChange = () =>
     settledMarks === 0 ||
     confirm(
       `정산 완료로 표시된 사람이 ${settledMarks}명 있습니다.\n` +
         '◉ 정산 총무를 바꾸면 이미 완료한 송금의 받는 사람이 새 총무로 표시되고, 차액도 새 총무 기준으로 다시 계산됩니다.\n계속할까요?',
     );
-
-  /** 총무 임명 (최고 관리자). 참가자가 아닌 총무는 참가자로 추가하고, 정산 총무가 총무가 아니게 되면 첫 총무로 바꾼다 */
+  const chooseSettlementTreasurer = (pid: string) => {
+    if (data.treasurerId === pid || !confirmTreasurerChange()) return;
+    update((d) => edits.setSettlementTreasurer(d, pid));
+  };
+  /** 총무 임명 (최고 관리자) — 총무 목록은 장부 밖(treasurer_user_ids), 참가자 추가 · ◉ 이동은 장부 안 */
   const applyTreasurers = (members: UserProfile[]) => {
     const ids = members.map((m) => m.id);
-    const current = data.participants.find((p) => p.id === data.treasurerId);
-    const settlementTreasurerMoves = !!current && !(current.userId && ids.includes(current.userId));
-    if (settlementTreasurerMoves && !confirmTreasurerChange()) return;
+    if (edits.settlementTreasurerMoves(data, ids) && !confirmTreasurerChange()) return;
     setTreasurerIds(ids);
-    const missing = members.filter((m) => !data.participants.some((p) => p.userId === m.id));
-    if (missing.length > 0) addMembers(missing);
-    update((d) => {
-      const current = d.participants.find((p) => p.id === d.treasurerId);
-      if (current?.userId && ids.includes(current.userId)) return d;
-      const first = ids.map((uid) => d.participants.find((p) => p.userId === uid)).find(Boolean);
-      return first ? { ...d, treasurerId: first.id } : d;
-    });
+    update((d) => edits.applyTreasurers(d, members));
   };
   const updateParticipant = (pid: string, patch: Partial<MeetupParticipant>) =>
-    update((d) => ({ ...d, participants: d.participants.map((p) => (p.id === pid ? { ...p, ...patch } : p)) }));
+    update((d) => edits.updateParticipant(d, pid, patch));
   const removeParticipant = (pid: string) => {
-    const paidCount = data.expenses.filter((e) => e.paidBy === pid).length;
+    const name = edits.participantName(data, pid);
+    const paidCount = edits.paidExpenseCount(data, pid);
     const msg = paidCount > 0
-      ? `${pName(pid)}: 이 참가자가 결제한 지출이 ${paidCount}건 있습니다.\n삭제하면 결제자가 '모임 통장'으로 바뀌고 분담 대상에서도 빠집니다. 삭제하시겠습니까?`
-      : `${pName(pid)} 참가자를 삭제하시겠습니까?`;
+      ? `${name}: 이 참가자가 결제한 지출이 ${paidCount}건 있습니다.\n삭제하면 결제자가 '모임 통장'으로 바뀌고 분담 대상에서도 빠집니다. 삭제하시겠습니까?`
+      : `${name} 참가자를 삭제하시겠습니까?`;
     if (!confirm(msg)) return;
-    update((d) => ({
-      ...d,
-      treasurerId: d.treasurerId === pid ? null : d.treasurerId,
-      participants: d.participants.filter((p) => p.id !== pid),
-      expenses: d.expenses.map((e) => ({
-        ...e,
-        paidBy: e.paidBy === pid ? TREASURY : e.paidBy,
-        absent: e.absent.filter((x) => x !== pid),
-      })),
-    }));
+    update((d) => edits.removeParticipant(d, pid));
   };
 
   // ── 지출 ──
-  const addExpense = () => {
-    const expense: MeetupExpense = {
-      id: newId(),
-      label: '',
-      category: 'etc',
-      amount: 0,
-      paidBy: hasTreasurer ? TREASURY : (data.participants[0]?.id ?? TREASURY),
-      // 전원 참석으로 시작 — 안 간 사람만 뺀다
-      absent: [],
-      memo: '',
-    };
-    update((d) => ({ ...d, expenses: [...d.expenses, expense] }));
-  };
+  const addExpense = () => update((d) => edits.addExpense(d));
   const updateExpense = (eid: string, patch: Partial<MeetupExpense>) =>
-    update((d) => ({ ...d, expenses: d.expenses.map((e) => (e.id === eid ? { ...e, ...patch } : e)) }));
+    update((d) => edits.updateExpense(d, eid, patch));
   const removeExpense = (e: MeetupExpense) => {
-    if ((e.label.trim() || e.amount > 0) && !confirm(`"${e.label.trim() || '이름 없는 지출'}" 지출을 삭제하시겠습니까?`)) return;
-    update((d) => ({ ...d, expenses: d.expenses.filter((x) => x.id !== e.id) }));
+    if (edits.expenseHasContent(e) && !confirm(`"${e.label.trim() || '이름 없는 지출'}" 지출을 삭제하시겠습니까?`)) return;
+    update((d) => edits.removeExpense(d, e.id));
   };
-  /** 이벤트 참석 ↔ 불참 (지출 카드 · 참가자 행 어느 쪽에서 눌러도 같음) */
-  const toggleAttend = (eid: string, pid: string) =>
-    update((d) => ({ ...d, expenses: d.expenses.map((x) => (x.id === eid ? toggleAbsent(d, x, pid) : x)) }));
-  const eventName = (e: MeetupExpense) => e.label.trim() || '(이름 없는 지출)';
+  const toggleAttend = (eid: string, pid: string) => update((d) => edits.toggleAttendance(d, eid, pid));
 
-  // ── 정산 완료 체크 (hub 전용) ──
+  // ── 정산 완료 체크 (hub 전용) ── 사람별 정산 표의 i 번째 = 참가자 i 번째
   const toggleSettled = (index: number) => {
     const row = result.rows[index];
     const p = data.participants[index];
     if (!row || !p || row.isTreasurer) return;
-    updateParticipant(p.id, { settledAmount: p.settledAmount === null ? row.balance : null });
+    update((d) => edits.toggleSettled(d, p.id, row.balance));
   };
 
   // ── 저장 · 상태 ──
@@ -540,10 +485,7 @@ export default function MeetupLedgerPage() {
                         name="treasurer"
                         checked={data.treasurerId === p.id}
                         disabled={treasurerIds.length === 0 && !isAdmin}
-                        onChange={() => {
-                          if (data.treasurerId === p.id || !confirmTreasurerChange()) return;
-                          update((d) => ({ ...d, treasurerId: p.id }));
-                        }}
+                        onChange={() => chooseSettlementTreasurer(p.id)}
                       />
                       정산
                     </label>
