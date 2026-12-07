@@ -24,12 +24,13 @@ function headers(token: string, extra?: Record<string, string>): Record<string, 
   };
 }
 
-async function send(url: string, init: RequestInit, failMessage: string): Promise<void> {
+async function send(url: string, init: RequestInit, failMessage: string): Promise<Response> {
   const res = await fetch(url, init);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new AppError(failMessage, 'API_ERROR', body);
   }
+  return res;
 }
 
 /** PostgREST insert. 비로그인 시 anon key 로 요청 (RLS 가 판정). */
@@ -55,6 +56,26 @@ export async function restUpdate(
     { method: 'PATCH', headers: headers(token, { 'Prefer': 'return=minimal' }), body: JSON.stringify(body) },
     failMessage,
   );
+}
+
+/**
+ * restUpdate 와 같지만 실제로 바뀐 행 수를 돌려준다 (`return=representation` + `select=id`).
+ * RLS 에 막힌 수정은 오류 없이 0행이 되므로, 수정 성공을 전제로 다음 작업(예: 옛 파일 삭제)을 할 때 쓴다.
+ */
+export async function restUpdateCount(
+  table: string,
+  body: Record<string, unknown>,
+  filter: string,
+  failMessage: string,
+): Promise<number> {
+  const token = (await getSessionToken()) ?? SUPABASE_KEY;
+  const res = await send(
+    `${SUPABASE_URL}/rest/v1/${table}?${filter}&select=id`,
+    { method: 'PATCH', headers: headers(token, { 'Prefer': 'return=representation' }), body: JSON.stringify(body) },
+    failMessage,
+  );
+  const rows: unknown = await res.json().catch(() => null);
+  return Array.isArray(rows) ? rows.length : 0;
 }
 
 /** GoTrue 현재 유저 정보 변경 (이메일 / 비밀번호). 로그인 필수. */

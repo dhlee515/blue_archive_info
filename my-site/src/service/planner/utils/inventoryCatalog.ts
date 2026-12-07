@@ -1,14 +1,18 @@
 // 재화 인벤토리 페이지의 그룹 구조 빌더.
 //
-// 그룹:
+// 그룹 (이 순서로 나옴):
 //  - synthetic        : 크레딧 (단일)
 //  - student-reports  : 활동 보고서 4종 (학생 EXP 환산용 — exp_conversion.json)
 //  - weapon-parts     : 무기 부품 단일 그룹 (4시리즈 × 4등급 = 16종, 시리즈→등급 순 정렬)
 //  - equipment-stones : 장비 강화석 4등급 (일반 장비 레벨업용 — 현재 보유량 입력만, 환산 미적용)
-//  - eleph            : 플래너에 추가한 학생들의 고유 엘레프 (성급업 재화)
-//  - pieces-<cat>     : 장비 설계도면, 카테고리(Hat/Hairpin/…)별
-//  - gear-favor       : 애장품 강화용 애착 선물 (Favor)
+//  - eleph            : 학생 고유 엘레프 (전무 성급업 재화). 키 = 학생 id (= SchaleDB items 의 SecretStone id).
+//                       모든 학생이 아니라 호출부가 넘긴 학생만 (플래너 학생 + 이미 보유량이 있는 엘레프)
+//  - wb               : 교양 WB (잠재력)
+//  - skill-books / skill-cds : 기술 노트 + 비의서 / 전술 교육 BD
+//  - pieces           : 장비 설계도면 단일 그룹 (카테고리 → 티어 순)
+//  - gear-favor       : 선물 (Favor 전체) + 선물 선택 상자
 //  - artifacts        : 오파츠 조각 (Material/Artifact) — 애장품 + 스킬업 공용
+//  - gear-other       : 애장품 재료 중 위에 안 들어간 것 (방어적, 보통 비어 있음)
 //
 // 장비 설계도면 판별: `!eq.Recipe && eq.MaxLevel === 1`
 //
@@ -45,10 +49,25 @@ export interface CatalogGroup {
 
 const byIdAsc = (a: string, b: string) => Number(a) - Number(b);
 
+/** 엘레프 아이템 판별 — SchaleDB items 에서 학생 id 와 같은 id 의 SecretStone */
+const isEleph = (item: SchaleDBItem | undefined) => item?.Category === 'SecretStone';
+
+/** 인벤토리에 보유량(> 0)이 입력된 엘레프의 학생 id. 플래너에서 학생을 빼도 입력 칸이 남게 할 때 쓴다 */
+export function elephIdsWithHoldings(
+  inventory: Record<string, number>,
+  itemsData: Record<string, SchaleDBItem>,
+): number[] {
+  return Object.entries(inventory)
+    .filter(([k, v]) => v > 0 && isEleph(itemsData[k]))
+    .map(([k]) => Number(k));
+}
+
 export function buildInventoryCatalog(
   equipmentData: Record<string, SchaleDBEquipment>,
   studentsData: Record<string, SchaleDBStudent>,
   itemsData: Record<string, SchaleDBItem>,
+  /** 엘레프 칸을 보여 줄 학생 id (순서 유지, 중복 · 아이템 없는 id 는 제외) */
+  elephStudentIds: number[] = [],
 ): CatalogGroup[] {
   const groups: CatalogGroup[] = [];
 
@@ -93,6 +112,17 @@ export function buildInventoryCatalog(
     keys: EQUIPMENT_STONES.map((it) => it.key),
     hint: '일반 장비 레벨업에 사용. 현재 플래너는 보유량 입력만 받으며 부족 계산에는 미반영 (장비 레벨업은 향후 확장).',
   });
+
+  // 4-b) 엘레프 — 전무 성급 계산이 키 String(student.Id) 로 요구량을 잡으므로 같은 키로 입력받는다
+  const elephKeys = [...new Set(elephStudentIds.map(String))].filter((k) => isEleph(itemsData[k]));
+  if (elephKeys.length > 0) {
+    groups.push({
+      id: 'eleph',
+      name: '엘레프',
+      keys: elephKeys,
+      hint: '전무 성급 강화에 사용. 플래너에 담긴 학생과 보유량을 입력해 둔 학생만 표시합니다.',
+    });
+  }
 
   // 5) 스킬 노트 (BookItem) + 비의서 — 일반 스킬 1~10
   // 5-b) WB (잠재력 강화) — id 2000/2001/2002 (체육/사격/위생)

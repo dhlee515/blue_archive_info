@@ -48,6 +48,35 @@ export class SecretNoteRepository {
     return SecretNoteRepository.toNote(data);
   }
 
+  /** 사용자 지정 슬러그 형식 — URL 에 그대로 넣어도 안전한 문자만 */
+  static readonly SLUG_PATTERN = /^[A-Za-z0-9_-]{3,64}$/;
+
+  /**
+   * 사용자 지정 슬러그 검사. 문제가 없으면 null, 있으면 안내 문구.
+   * `/`, `?`, `#` 등이 들어가면 저장은 되지만 링크가 깨졌다.
+   */
+  static validateCustomSlug(slug: string): string | null {
+    if (SecretNoteRepository.SLUG_PATTERN.test(slug)) return null;
+    return '슬러그는 영문 · 숫자 · 하이픈(-) · 밑줄(_) 로 3~64자여야 합니다.';
+  }
+
+  /** 슬러그 unique 위반(23505) 이면 전용 문구, 아니면 기본 문구로 AppError */
+  private static writeError(error: { code?: string } | null, failMessage: string): AppError {
+    if (error?.code === '23505') {
+      return new AppError('이미 쓰이고 있는 슬러그입니다 (삭제된 노트 포함). 다른 값을 입력하세요.', 'CONFLICT', error);
+    }
+    return new AppError(failMessage, 'API_ERROR', error);
+  }
+
+  /** customSlug 가 있으면 검사 후 반환 — 형식이 틀리면 VALIDATION */
+  private static checkedSlug(customSlug: string | undefined): string | undefined {
+    const slug = customSlug?.trim();
+    if (!slug) return undefined;
+    const problem = SecretNoteRepository.validateCustomSlug(slug);
+    if (problem) throw new AppError(problem, 'VALIDATION');
+    return slug;
+  }
+
   /**
    * 새 비밀 노트를 작성합니다. (admin 전용)
    * 플러그인이 pluginData → (content, structuredData) 로 직렬화합니다.
@@ -64,9 +93,8 @@ export class SecretNoteRepository {
       structured_data: structuredData,
       author_id: userId,
     };
-    if (formData.customSlug && formData.customSlug.trim()) {
-      insertData.slug = formData.customSlug.trim();
-    }
+    const slug = SecretNoteRepository.checkedSlug(formData.customSlug);
+    if (slug) insertData.slug = slug;
 
     const { data, error } = await supabase
       .from('secret_notes')
@@ -74,13 +102,15 @@ export class SecretNoteRepository {
       .select()
       .single();
 
-    if (error) throw new AppError('비밀 노트 작성에 실패했습니다.', 'API_ERROR', error);
+    if (error) throw SecretNoteRepository.writeError(error, '비밀 노트 작성에 실패했습니다.');
 
     return SecretNoteRepository.toNote(data);
   }
 
   /**
    * 비밀 노트를 수정합니다. (admin 전용)
+   * customSlug 는 바꿀 때만 넘긴다 — 불러온 슬러그를 그대로 다시 보내면, 그 사이 다른 탭에서 재발급한
+   * 링크를 옛 슬러그로 되돌려 폐기한 URL 이 되살아났다.
    */
   static async updateNote(id: string, formData: SecretNoteFormData, _userId: string): Promise<SecretNote> {
     const plugin = getPlugin(formData.noteType);
@@ -92,9 +122,8 @@ export class SecretNoteRepository {
       content: encodeContent(content),
       structured_data: structuredData,
     };
-    if (formData.customSlug && formData.customSlug.trim()) {
-      updateData.slug = formData.customSlug.trim();
-    }
+    const slug = SecretNoteRepository.checkedSlug(formData.customSlug);
+    if (slug) updateData.slug = slug;
 
     const { data, error } = await supabase
       .from('secret_notes')
@@ -103,7 +132,7 @@ export class SecretNoteRepository {
       .select()
       .single();
 
-    if (error) throw new AppError('비밀 노트 수정에 실패했습니다.', 'API_ERROR', error);
+    if (error) throw SecretNoteRepository.writeError(error, '비밀 노트 수정에 실패했습니다.');
 
     return SecretNoteRepository.toNote(data);
   }

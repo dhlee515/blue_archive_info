@@ -12,7 +12,6 @@
 export {
   aggregateAllWithBond,
   aggregatePerStudent,
-  aggregateAll,
   computeDeficit,
   type BondAwareAggregate,
   type BondPlan,

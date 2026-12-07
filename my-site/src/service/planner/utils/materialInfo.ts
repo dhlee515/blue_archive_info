@@ -2,7 +2,7 @@
 //
 // 키 종류:
 //  - synthetic: 'credit' | 'student_exp' | 'weapon_exp'  → 아이콘 없이 라벨
-//  - prefix 키: 'report:<id>' / 'wpart:<id>' / 'wstone:<id>'  → exp_conversion.json lookup
+//  - prefix 키: 'report:<id>' / 'wpart:<id>' / 'estone:<id>'  → exp_conversion.json lookup
 //  - 숫자 문자열: items.min.json / equipment.min.json 의 Id lookup
 
 import type { SchaleDBEquipment, SchaleDBItem } from '@/types/schaledb';
@@ -44,7 +44,7 @@ export function getMaterialInfo(
     };
   }
 
-  // prefix 키 (report: / wpart: / wstone:) — 정적 환산 데이터에서 조회
+  // prefix 키 (report: / wpart: / estone:) — 정적 환산 데이터에서 조회
   const expItem = EXP_ITEM_LOOKUP.get(key);
   if (expItem) {
     const isReport = key.startsWith('report:');

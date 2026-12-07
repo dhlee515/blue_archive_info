@@ -30,12 +30,20 @@ const TERRAIN_COLOR: Record<string, string> = {
   D: 'text-gray-400 dark:text-slate-500',
 };
 
+/** 게임 스킬 분류 라벨 (Normal = 기본 스킬, 평타 아님). 강화판(enhanced)은 라벨 뒤에 "+" */
 const SKILL_TYPE_LABEL: Record<string, { label: string; color: string }> = {
   EX: { label: 'EX', color: 'bg-red-500 text-white' },
-  Normal: { label: 'Normal', color: 'bg-blue-500 text-white' },
-  Passive: { label: 'Passive', color: 'bg-yellow-500 text-white' },
-  Sub: { label: 'Sub', color: 'bg-green-500 text-white' },
+  Normal: { label: '기본', color: 'bg-blue-500 text-white' },
+  Passive: { label: '강화', color: 'bg-yellow-500 text-white' },
+  Sub: { label: '서브', color: 'bg-green-500 text-white' },
 };
+
+/** EX 코스트 — 레벨마다 같으면 한 값, 줄어들면 "5→4" */
+function costLabel(cost: number[]): string {
+  const first = cost[0];
+  const last = cost[cost.length - 1];
+  return first === last ? String(first) : `${first}→${last}`;
+}
 
 export default function StudentDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -180,14 +188,14 @@ export default function StudentDetailPage() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
                     <span className={`text-xs px-1.5 py-0.5 rounded font-bold ${typeInfo.color}`}>
-                      {typeInfo.label}
+                      {typeInfo.label}{skill.enhanced ? '+' : ''}
                     </span>
                     <span className="font-bold text-sm text-gray-800 dark:text-slate-200 truncate">{skill.name}</span>
-                    {skill.type === 'EX' && skill.cost && (
-                      <span className="text-xs text-gray-400 dark:text-slate-400">코스트 {skill.cost[0]}</span>
+                    {skill.type === 'EX' && skill.cost && skill.cost.length > 0 && (
+                      <span className="text-xs text-gray-400 dark:text-slate-400">코스트 {costLabel(skill.cost)}</span>
                     )}
                   </div>
-                  <p className="text-xs text-gray-600 dark:text-slate-400 leading-relaxed">{skill.description}</p>
+                  <p className="text-xs text-gray-600 dark:text-slate-400 leading-relaxed whitespace-pre-line">{skill.description}</p>
                 </div>
               </div>
             );

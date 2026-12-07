@@ -161,6 +161,26 @@ export class MeetupRepository {
     return MeetupRepository.toLedger(row);
   }
 
+  /**
+   * 상태만 변경 (다시 열기용). `data` · `public_snapshot` 은 건드리지 않는다 — updateLedger 로 다시 열면
+   * 검증 오류가 있는 장부의 데이터로 공개 결산을 다시 계산해 덮어쓰게 되기 때문.
+   * 트리거가 updated_at 을 바꾸므로 새 값을 돌려준다
+   */
+  static async setStatus(
+    id: string,
+    status: MeetupLedgerStatus,
+    loadedUpdatedAt: string,
+  ): Promise<{ status: MeetupLedgerStatus; updatedAt: string }> {
+    const row = await MeetupRepository.lockedUpdate(
+      id,
+      { status },
+      loadedUpdatedAt,
+      'status, updated_at',
+      '장부 상태 변경에 실패했습니다.',
+    );
+    return { status: row.status as MeetupLedgerStatus, updatedAt: row.updated_at as string };
+  }
+
   /** 공개 켜기 / 끄기. 트리거가 updated_at 을 바꾸므로 새 값을 돌려준다 */
   static async setShareEnabled(
     id: string,

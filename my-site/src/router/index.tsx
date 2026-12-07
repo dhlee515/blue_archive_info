@@ -34,6 +34,8 @@ import PlannerStudentDetailPage from '@/service/planner/pages/PlannerStudentDeta
 import InventoryPage from '@/service/planner/pages/InventoryPage';
 import LabelPage from '@/service/label/pages/LabelPage';
 import AdminRoute, { EditorRoute, AuthRoute } from '@/components/guards/AdminRoute';
+import RouteErrorPage from '@/components/errors/RouteErrorPage';
+import NotFoundPage from '@/components/errors/NotFoundPage';
 
 const GuideFormPage = lazy(() => import('@/service/guide/pages/GuideFormPage'));
 const LazyGuideForm = () => <Suspense fallback={<div className="text-center py-12 text-gray-400">로딩 중...</div>}><GuideFormPage /></Suspense>;
@@ -42,146 +44,159 @@ export const router = createBrowserRouter([
   {
     path: '/',
     element: <MainLayout />,
+    // MainLayout 자체가 깨졌을 때 (레이아웃 없이 그림)
+    errorElement: <RouteErrorPage standalone />,
     children: [
       {
-        index: true,
-        element: <HomePage />,
-      },
-      {
-        path: 'students',
-        element: <StudentListPage />,
-      },
-      {
-        path: 'students/:id',
-        element: <StudentDetailPage />,
-      },
-      {
-        path: 'guide',
-        element: <GuideListPage />,
-      },
-      {
-        path: 'guide/new',
-        element: <EditorRoute><LazyGuideForm /></EditorRoute>,
-      },
-      {
-        path: 'guide/:id',
-        element: <GuideDetailPage />,
-      },
-      {
-        path: 'guide/:id/edit',
-        element: <EditorRoute><LazyGuideForm /></EditorRoute>,
-      },
-      {
-        path: 'reroll',
-        element: <RerollPage />,
-      },
-      {
-        path: 'n/:slug',
-        element: <SecretNoteViewPage />,
-      },
-      {
-        path: 'm/:slug',
-        element: <MeetupSettlementViewPage />,
-      },
-      {
-        path: 'calculator/eligma',
-        element: <EligmaCalcPage />,
-      },
-      {
-        path: 'calculator/crafting',
-        element: <CraftingCalcPage />,
-      },
-      {
-        path: 'calculator/event',
-        element: <EventCalcHubPage />,
-      },
-      {
-        path: 'calculator/event/:eventId',
-        element: <EventCalcDetailPage />,
-      },
-      {
-        path: 'calculator/report',
-        element: <ReportCalcPage />,
-      },
-      {
-        path: 'calculator/bond',
-        element: <BondCalcPage />,
-      },
-      {
-        path: 'planner/cultivation',
-        element: <CultivationPlannerPage />,
-      },
-      {
-        path: 'planner/cultivation/:plannerStudentId',
-        element: <PlannerStudentDetailPage />,
-      },
-      {
-        path: 'planner/inventory',
-        element: <InventoryPage />,
-      },
-      {
-        path: 'dev/label',
-        element: <LabelPage />,
-      },
-      {
-        path: 'login',
-        element: <LoginPage />,
-      },
-      {
-        path: 'signup',
-        element: <SignUpPage />,
-      },
-      {
-        path: 'mypage',
-        element: <MyPage />,
-      },
-      {
-        path: 'admin/users',
-        element: <AdminRoute><UserManagePage /></AdminRoute>,
-      },
-      {
-        path: 'admin/categories',
-        element: <AdminRoute><CategoryManagePage /></AdminRoute>,
-      },
-      {
-        path: 'admin/guide-logs/:id',
-        element: <AdminRoute><GuideLogPage /></AdminRoute>,
-      },
-      {
-        path: 'admin/deleted-guides',
-        element: <AdminRoute><DeletedGuidesPage /></AdminRoute>,
-      },
-      {
-        path: 'admin/notices',
-        element: <EditorRoute><InternalNoticePage /></EditorRoute>,
-      },
-      {
-        path: 'admin/internal-categories',
-        element: <AdminRoute><InternalCategoryManagePage /></AdminRoute>,
-      },
-      {
-        path: 'admin/notes',
-        element: <AdminRoute><SecretNoteManagePage /></AdminRoute>,
-      },
-      {
-        path: 'admin/notes/new',
-        element: <AdminRoute><SecretNoteFormPage /></AdminRoute>,
-      },
-      {
-        path: 'admin/notes/:id/edit',
-        element: <AdminRoute><SecretNoteFormPage /></AdminRoute>,
-      },
-      {
-        path: 'admin/deleted-notes',
-        element: <AdminRoute><DeletedNotesPage /></AdminRoute>,
-      },
-      {
-        path: 'admin/meetups',
-        element: <AuthRoute><MeetupManagePage /></AuthRoute>,
-      },
-      {
-        path: 'admin/meetups/:id',
-        element: <AuthRoute><MeetupLedgerPage /></AuthRoute>,
+        // 경로 없는 감싸기 라우트 — 페이지에서 난 오류를 여기서 받아 MainLayout(헤더 · 사이드바) 안에 보여 준다
+        errorElement: <RouteErrorPage />,
+        children: [
+          {
+            index: true,
+            element: <HomePage />,
+          },
+          {
+            path: 'students',
+            element: <StudentListPage />,
+          },
+          {
+            path: 'students/:id',
+            element: <StudentDetailPage />,
+          },
+          {
+            path: 'guide',
+            element: <GuideListPage />,
+          },
+          {
+            path: 'guide/new',
+            element: <EditorRoute><LazyGuideForm /></EditorRoute>,
+          },
+          {
+            path: 'guide/:id',
+            element: <GuideDetailPage />,
+          },
+          {
+            path: 'guide/:id/edit',
+            element: <EditorRoute><LazyGuideForm /></EditorRoute>,
+          },
+          {
+            path: 'reroll',
+            element: <RerollPage />,
+          },
+          {
+            path: 'n/:slug',
+            element: <SecretNoteViewPage />,
+          },
+          {
+            path: 'm/:slug',
+            element: <MeetupSettlementViewPage />,
+          },
+          {
+            path: 'calculator/eligma',
+            element: <EligmaCalcPage />,
+          },
+          {
+            path: 'calculator/crafting',
+            element: <CraftingCalcPage />,
+          },
+          {
+            path: 'calculator/event',
+            element: <EventCalcHubPage />,
+          },
+          {
+            path: 'calculator/event/:eventId',
+            element: <EventCalcDetailPage />,
+          },
+          {
+            path: 'calculator/report',
+            element: <ReportCalcPage />,
+          },
+          {
+            path: 'calculator/bond',
+            element: <BondCalcPage />,
+          },
+          {
+            path: 'planner/cultivation',
+            element: <CultivationPlannerPage />,
+          },
+          {
+            path: 'planner/cultivation/:plannerStudentId',
+            element: <PlannerStudentDetailPage />,
+          },
+          {
+            path: 'planner/inventory',
+            element: <InventoryPage />,
+          },
+          {
+            path: 'dev/label',
+            element: <LabelPage />,
+          },
+          {
+            path: 'login',
+            element: <LoginPage />,
+          },
+          {
+            path: 'signup',
+            element: <SignUpPage />,
+          },
+          {
+            path: 'mypage',
+            element: <MyPage />,
+          },
+          {
+            path: 'admin/users',
+            element: <AdminRoute><UserManagePage /></AdminRoute>,
+          },
+          {
+            path: 'admin/categories',
+            element: <AdminRoute><CategoryManagePage /></AdminRoute>,
+          },
+          {
+            path: 'admin/guide-logs/:id',
+            element: <AdminRoute><GuideLogPage /></AdminRoute>,
+          },
+          {
+            path: 'admin/deleted-guides',
+            element: <AdminRoute><DeletedGuidesPage /></AdminRoute>,
+          },
+          {
+            path: 'admin/notices',
+            element: <EditorRoute><InternalNoticePage /></EditorRoute>,
+          },
+          {
+            path: 'admin/internal-categories',
+            element: <AdminRoute><InternalCategoryManagePage /></AdminRoute>,
+          },
+          {
+            path: 'admin/notes',
+            element: <AdminRoute><SecretNoteManagePage /></AdminRoute>,
+          },
+          {
+            path: 'admin/notes/new',
+            element: <AdminRoute><SecretNoteFormPage /></AdminRoute>,
+          },
+          {
+            path: 'admin/notes/:id/edit',
+            element: <AdminRoute><SecretNoteFormPage /></AdminRoute>,
+          },
+          {
+            path: 'admin/deleted-notes',
+            element: <AdminRoute><DeletedNotesPage /></AdminRoute>,
+          },
+          {
+            path: 'admin/meetups',
+            element: <AuthRoute><MeetupManagePage /></AuthRoute>,
+          },
+          {
+            path: 'admin/meetups/:id',
+            element: <AuthRoute><MeetupLedgerPage /></AuthRoute>,
+          },
+          {
+            // 없는 주소
+            path: '*',
+            element: <NotFoundPage />,
+          },
+        ],
       },
     ],
   },

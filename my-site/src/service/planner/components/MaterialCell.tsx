@@ -8,14 +8,17 @@ interface Props {
   secondary?: { label: string; value: number };
   /** 부족 상태 강조 */
   deficit?: boolean;
-  /** 출처 분해 (애장품 + 인연) — 둘 다 > 0 일 때 hover 툴팁으로 표시 + 시각 마커 */
+  /**
+   * 출처 분해 — `gear` 는 애장품만이 아니라 인연 외 모든 육성 수요(레벨 · 무기 · 장비 · 스킬 · 잠재 · 애장품),
+   * `bond` 는 인연 권장 선물. 둘 다 > 0 일 때 hover 툴팁 + 시각 마커
+   */
   breakdown?: { gear: number; bond: number };
 }
 
 export default function MaterialCell({ info, primary, secondary, deficit, breakdown }: Props) {
   const hasBondMix = (breakdown?.bond ?? 0) > 0 && (breakdown?.gear ?? 0) > 0;
   const tooltip = breakdown
-    ? `${info.name}\n  애장품: ${breakdown.gear.toLocaleString()}\n  인연:   ${breakdown.bond.toLocaleString()}\n  합계:   ${(breakdown.gear + breakdown.bond).toLocaleString()}`
+    ? `${info.name}\n  육성:   ${breakdown.gear.toLocaleString()}\n  인연:   ${breakdown.bond.toLocaleString()}\n  합계:   ${(breakdown.gear + breakdown.bond).toLocaleString()}`
     : undefined;
 
   return (
@@ -44,7 +47,7 @@ export default function MaterialCell({ info, primary, secondary, deficit, breakd
           {hasBondMix && (
             <span
               className="shrink-0 text-[9px] font-bold text-pink-600 dark:text-pink-400 bg-pink-100 dark:bg-pink-900/40 rounded px-1 py-0.5"
-              aria-label="애장품 + 인연 공용"
+              aria-label="육성 + 인연 공용"
             >
               인연
             </span>

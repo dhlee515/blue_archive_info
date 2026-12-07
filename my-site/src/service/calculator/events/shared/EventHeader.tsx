@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { EventConfig } from '@/types/event';
+import { endOfDayKstMs } from '@/utils/date';
 import { ARCHETYPE_REGISTRY } from '../archetypes';
 
 interface Props {
@@ -17,10 +18,8 @@ export default function EventHeader({ event }: Props) {
 
   const archetypeLabel = ARCHETYPE_REGISTRY[event.archetype]?.label ?? event.archetype;
 
-  // 종료일까지 남은 시간 계산
-  const end = new Date(event.endDate);
-  end.setHours(23, 59, 59, 999);
-  const msLeft = end.getTime() - now.getTime();
+  // 종료일(한국 시간) 이 끝날 때까지 남은 시간
+  const msLeft = endOfDayKstMs(event.endDate) - now.getTime();
   const isEnded = msLeft < 0;
 
   let countdownText = '';

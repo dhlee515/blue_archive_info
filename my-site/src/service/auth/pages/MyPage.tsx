@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Navigate } from 'react-router';
+import type { AuthUser } from '@/types/auth';
 import { useAuthStore } from '@/stores/authStore';
 import { AuthRepository } from '@/repositories/authRepository';
 
@@ -12,9 +13,21 @@ const ROLE_LABELS: Record<string, string> = {
 
 export default function MyPage() {
   const user = useAuthStore((s) => s.user);
-  const initialize = useAuthStore((s) => s.initialize);
+  const isLoading = useAuthStore((s) => s.isLoading);
 
-  const [nickname, setNickname] = useState(user?.nickname ?? '');
+  // 새로고침 직후에는 로그인 확인이 끝나기 전까지 user 가 null — 그때 /login 으로 보내면 로그인된 사용자도 튕긴다
+  if (isLoading) {
+    return <div className="text-center py-12 text-gray-400 dark:text-slate-400">불러오는 중...</div>;
+  }
+  if (!user) return <Navigate to="/login?redirect=/mypage" replace />;
+  // 닉네임 입력칸 초기값이 로그인 정보를 쓰므로, 정보가 준비된 뒤에 마운트
+  return <MyPageContent user={user} />;
+}
+
+function MyPageContent({ user }: { user: AuthUser }) {
+  const refreshUser = useAuthStore((s) => s.refreshUser);
+
+  const [nickname, setNickname] = useState(user.nickname);
   const [nicknameSaving, setNicknameSaving] = useState(false);
   const [nicknameMsg, setNicknameMsg] = useState('');
 
@@ -23,15 +36,14 @@ export default function MyPage() {
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordMsg, setPasswordMsg] = useState('');
 
-  if (!user) return <Navigate to="/login" replace />;
-
   const handleNicknameChange = async () => {
     if (!nickname.trim()) return;
     setNicknameSaving(true);
     setNicknameMsg('');
     try {
       await AuthRepository.updateNickname(user.id, nickname.trim());
-      await initialize();
+      // 사이드바 · 헤더의 닉네임도 바로 바뀌게 프로필을 다시 읽는다 (initialize() 는 두 번째 호출부터 아무것도 안 함)
+      await refreshUser();
       setNicknameMsg('닉네임이 변경되었습니다.');
     } catch {
       setNicknameMsg('닉네임 변경에 실패했습니다.');

@@ -13,6 +13,8 @@ interface Props {
   treasurers?: boolean;
   /** 처음부터 선택된 회원 id (총무 임명 모드) */
   initialSelected?: string[];
+  /** 목록에 없는 회원 id 의 표시 이름 (장부 참가자 이름 등) — 빠지는 기존 총무 안내용 */
+  nameOf?: (userId: string) => string;
   title?: string;
 }
 
@@ -23,6 +25,7 @@ export default function MemberPickerModal({
   onAdd,
   treasurers = false,
   initialSelected = [],
+  nameOf,
   title = '회원 추가',
 }: Props) {
   const [members, setMembers] = useState<UserProfile[] | null>(null);
@@ -53,8 +56,15 @@ export default function MemberPickerModal({
   const toggle = (id: string) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
+  // 실제로 지정 · 추가될 회원 = 선택 중 목록에 있는 회원. 미리 선택된 기존 총무가 비활성화 · 승인 대기라
+  // 목록에서 빠졌으면 여기 들어가지 않는다 (예전에는 숫자에는 세면서 조용히 빠졌고, 전원이 빠지면 버튼이 반응 없었다)
+  const picked = useMemo(() => (members ?? []).filter((m) => selected.includes(m.id)), [members, selected]);
+  const unavailable = useMemo(
+    () => (members === null ? [] : selected.filter((id) => !members.some((m) => m.id === id))),
+    [members, selected],
+  );
+
   const handleAdd = () => {
-    const picked = (members ?? []).filter((m) => selected.includes(m.id));
     if (picked.length === 0) return;
     onAdd(picked);
     onClose();
@@ -91,6 +101,12 @@ export default function MemberPickerModal({
               ? '총무는 이 모임의 장부를 편집할 수 있습니다 (여러 명 가능). 승인 대기 계정은 고를 수 없습니다.'
               : '사이트에 가입한 회원만 추가할 수 있습니다. 목록에 없으면 먼저 가입을 안내하세요.'}
           </p>
+          {treasurers && unavailable.length > 0 && (
+            <p className="mt-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-md px-2 py-1.5">
+              기존 총무 {unavailable.map((id) => nameOf?.(id) ?? '(알 수 없음)').join(', ')} — 비활성화되었거나 승인 대기라
+              목록에 없습니다. 지정하면 총무에서 빠집니다.
+            </p>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto p-2">
@@ -152,15 +168,15 @@ export default function MemberPickerModal({
 
         <div className="flex items-center justify-between gap-2 p-4 border-t border-gray-200 dark:border-slate-700">
           <span className="text-sm text-gray-500 dark:text-slate-400">
-            {selected.length}명 선택
+            {picked.length}명 선택
           </span>
           <button
             type="button"
             onClick={handleAdd}
-            disabled={selected.length === 0}
+            disabled={picked.length === 0}
             className="bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold py-2 px-4 rounded-lg transition-colors text-sm"
           >
-            {treasurers ? `${selected.length}명 지정` : selected.length > 0 ? `${selected.length}명 추가` : '추가'}
+            {treasurers ? `${picked.length}명 지정` : picked.length > 0 ? `${picked.length}명 추가` : '추가'}
           </button>
         </div>
       </div>

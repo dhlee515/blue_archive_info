@@ -78,7 +78,10 @@ export interface StudentStats {
 export interface StudentSkill {
   name: string;
   description: string;
+  /** 게임 기준 분류 — Normal = 기본 스킬 (평타 아님), Passive = 강화 스킬, Sub = 서브 스킬 */
   type: StudentSkillType;
+  /** 애장품(GearPublic) · 고유무기(WeaponPassive) 로 강화된 판 — 라벨에 "+" */
+  enhanced?: boolean;
   icon: string;
   cost?: number[];
 }

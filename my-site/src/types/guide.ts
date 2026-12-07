@@ -21,7 +21,12 @@ export interface Guide {
   isInternal: boolean;
   createdAt: string;
   updatedAt: string;
+  /** soft delete 시각. null = 삭제 안 됨 */
+  deletedAt: string | null;
 }
+
+/** 정보글 로그 작업 — restore 는 DeletedGuidesPage 의 복원 */
+export type GuideLogAction = 'create' | 'update' | 'delete' | 'restore';
 
 /** 정보글 로그 */
 export interface GuideLog {
@@ -29,7 +34,7 @@ export interface GuideLog {
   guideId: string;
   editorId: string;
   editorNickname: string;
-  action: 'create' | 'update' | 'delete';
+  action: GuideLogAction;
   createdAt: string;
 }
 

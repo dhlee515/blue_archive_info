@@ -83,35 +83,15 @@ export function aggregatePerStudent(
   return out;
 }
 
-/**
- * 전체 플래너 학생의 누적 필요 재료.
- * - `studentsData` 에 없는 studentId 는 건너뜀 (로그만)
- */
-export function aggregateAll(
-  plannerStudents: PlannerStudent[],
-  studentsData: Record<string, SchaleDBStudent>,
-  equipmentData: EquipmentMap,
-): RequiredMaterials {
-  const out: RequiredMaterials = {};
-
-  for (const ps of plannerStudents) {
-    const student = studentsData[String(ps.studentId)];
-    if (!student) {
-      console.warn(`[planner] 학생 데이터 없음: ${ps.studentId}`);
-      continue;
-    }
-    mergeInto(out, aggregatePerStudent(student, ps.targets, equipmentData));
-  }
-  return out;
-}
-
 // ---------------------------------------------------------------------------
 // 인연 통합 집계 (gear + bond 합산, 출처 breakdown 메타 포함)
 // ---------------------------------------------------------------------------
 
-/** 한 아이템의 출처별 demand (애장품 vs 인연). 합 = required[itemId]. */
+/** 한 아이템의 출처별 demand. 합 = required[itemId]. */
 export interface MaterialBreakdown {
+  /** 인연 외 모든 육성 수요 (레벨 · 무기 · 장비 · 스킬 · 잠재 · 애장품) — 이름과 달리 애장품만이 아님. 화면 라벨은 "육성" */
   gear: number;
+  /** 인연 권장 선물 */
   bond: number;
 }
 
@@ -129,7 +109,7 @@ export interface BondPlan {
 export interface BondAwareAggregate {
   /** 합산 필요 재료 (gear + bond) — 기존 RequiredMaterials 와 동일 shape */
   required: RequiredMaterials;
-  /** 인연 권장이 기여한 아이템에 한해 출처 분해. 없는 키는 100% gear. */
+  /** 출처 분해. 인연 외 수요는 모든 아이템에 gear 로 들어가고, 인연 권장이 기여한 아이템만 bond > 0. */
   breakdown: Record<string, MaterialBreakdown>;
   /** 학생별 인연 계획 (planner_student.id 기준). bond 목표가 있는 학생만 키 존재. */
   bondPlans: Record<string, BondPlan>;
@@ -138,7 +118,7 @@ export interface BondAwareAggregate {
 /**
  * 전체 플래너 학생의 누적 필요 재료 + 인연 권장 합산.
  *
- * 기존 `aggregateAll` 결과에 각 학생의 `calculateBondGifts.recommended` 를 동일 itemId 슬롯으로 합산.
+ * 학생별 `aggregatePerStudent`(인연 외 수요) 에 각 학생의 `calculateBondGifts.recommended` 를 동일 itemId 슬롯으로 합산.
  * 출처 분해는 `breakdown` 에 보관 — UI 의 hover 분해 표시용.
  *
  * 인연 권장은 인벤토리 기반 (`calculateBondGifts` 가 보유량 한도 내에서 소비) —

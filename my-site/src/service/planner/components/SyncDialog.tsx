@@ -9,6 +9,7 @@ import {
   type SyncCounts,
 } from '@/lib/sync';
 import { useAuthStore } from '@/stores/authStore';
+import { notifyPlannerReplaced } from '../utils/plannerEvents';
 
 interface Props {
   onClose: () => void;
@@ -74,6 +75,8 @@ export default function SyncDialog({ onClose }: Props) {
     } catch (e) {
       setMessage(`다운로드 실패: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
+      // 실패해도 일부가 이미 바뀌었을 수 있으므로 항상 알린다
+      notifyPlannerReplaced('local');
       setBusy(null);
     }
   };
@@ -82,7 +85,7 @@ export default function SyncDialog({ onClose }: Props) {
     if (!user) return;
     if (
       !confirm(
-        `로컬의 학생 ${local?.students ?? '?'}명, 재화 ${local?.inventory ?? '?'}종으로 클라우드를 덮어씁니다.\n계속할까요?`,
+        `로컬의 학생 ${local?.students ?? '?'}명, 재화 ${local?.inventory ?? '?'}종으로 클라우드를 덮어씁니다.\n열려 있는 플래너 · 인벤토리 화면의 저장하지 않은 변경도 사라집니다.\n계속할까요?`,
       )
     )
       return;
@@ -95,6 +98,7 @@ export default function SyncDialog({ onClose }: Props) {
     } catch (e) {
       setMessage(`업로드 실패: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
+      notifyPlannerReplaced('cloud');
       setBusy(null);
     }
   };
@@ -111,6 +115,7 @@ export default function SyncDialog({ onClose }: Props) {
     } catch (e) {
       setMessage(`초기화 실패: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
+      notifyPlannerReplaced('local');
       setBusy(null);
     }
   };

@@ -41,21 +41,6 @@ export async function fetchSchaleDB<T>(key: SchaleDBEndpointKey): Promise<T> {
   }
 }
 
-/** 캐시 수동 무효화 */
-export function invalidateSchaleDBCache(key?: SchaleDBEndpointKey): void {
-  if (key) {
-    localStorage.removeItem(`${SCHALEDB_CACHE.PREFIX}${key}`);
-  } else {
-    // 전체 SchaleDB 캐시 삭제
-    const keysToRemove: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k?.startsWith(SCHALEDB_CACHE.PREFIX)) keysToRemove.push(k);
-    }
-    keysToRemove.forEach((k) => localStorage.removeItem(k));
-  }
-}
-
 function readCache<T>(cacheKey: string): CacheEntry<T> | null {
   try {
     const raw = localStorage.getItem(cacheKey);

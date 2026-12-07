@@ -14,7 +14,7 @@ export interface PlannerRepo {
   ): Promise<void>;
   removeStudent(id: string): Promise<void>;
   reorderStudents(orderedIds: string[]): Promise<void>;
-  /** 모든 학생을 삭제하고 새 목록으로 교체 (import 용). */
+  /** 학생 목록을 새 목록으로 교체 (import · 동기화 용). 이미 있는 학생은 행 id 유지, 빠진 학생은 삭제. */
   replaceStudents(
     students: Array<{ studentId: number; targets: PlannerTargets; sortOrder: number }>,
   ): Promise<void>;

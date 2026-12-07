@@ -27,6 +27,8 @@ export default function GuideFormPage() {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [categories, setCategories] = useState<Category[]>([]);
+  /** 수정 중인 글의 카테고리가 삭제(soft delete)되어 목록에 없음 — 다시 고르기 전에는 저장 불가 */
+  const [categoryMissing, setCategoryMissing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
 
@@ -34,6 +36,7 @@ export default function GuideFormPage() {
     async function fetchData() {
       try {
         let internal = searchParams.get('internal') === 'true';
+        let guideCategoryId: string | null = null;
 
         if (id) {
           const guide = await GuideRepository.getGuideById(id);
@@ -43,12 +46,20 @@ export default function GuideFormPage() {
           setIsInternal(guide.isInternal);
           setExistingImageUrl(guide.imageUrl);
           internal = guide.isInternal;
+          guideCategoryId = guide.categoryId;
         }
 
         const cats = internal
           ? await InternalCategoryRepository.getCategories()
           : await CategoryRepository.getCategories();
         setCategories(cats);
+
+        // 카테고리가 삭제된 글 — 예전에는 선택 상자가 첫 카테고리를 보여 주면서 상태는 삭제된 id 를 그대로 들고 있어,
+        // 저장하면 보이지 않는 카테고리에 다시 묶였다. 비워 두고 다시 고르게 한다.
+        if (guideCategoryId !== null && !cats.some((c) => c.id === guideCategoryId)) {
+          setCategoryId('');
+          setCategoryMissing(true);
+        }
 
         if (!id) {
           const paramCategory = searchParams.get('category');
@@ -116,7 +127,7 @@ export default function GuideFormPage() {
       }
     } catch (error) {
       console.error('Failed to save guide:', error);
-      alert(error instanceof AppError && error.code === 'VALIDATION' ? error.message : '저장에 실패했습니다.');
+      alert(error instanceof AppError && (error.code === 'VALIDATION' || error.code === 'NOT_FOUND') ? error.message : '저장에 실패했습니다.');
     } finally {
       setLoading(false);
     }
@@ -155,17 +166,31 @@ export default function GuideFormPage() {
         <div>
           <label className="block text-sm font-bold text-gray-700 dark:text-slate-300 mb-2">카테고리</label>
           {categories.length > 0 ? (
-            <select
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white dark:bg-slate-700 dark:text-slate-100"
-            >
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
-                </option>
-              ))}
-            </select>
+            <>
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className={`w-full p-2.5 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white dark:bg-slate-700 dark:text-slate-100 ${
+                  categoryId === '' ? 'border-amber-400 dark:border-amber-600' : 'border-gray-300 dark:border-slate-600'
+                }`}
+              >
+                {categoryId === '' && (
+                  <option value="" disabled>
+                    {categoryMissing ? '(삭제된 카테고리) — 새 카테고리를 선택하세요' : '카테고리를 선택하세요'}
+                  </option>
+                )}
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+              {categoryMissing && categoryId === '' && (
+                <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
+                  이 글의 카테고리가 삭제되었습니다. 저장하려면 카테고리를 다시 선택하세요.
+                </p>
+              )}
+            </>
           ) : (
             <p className="text-sm text-gray-400 dark:text-slate-400">카테고리가 없습니다. 관리자에게 문의하세요.</p>
           )}

@@ -14,6 +14,11 @@ import type {
   StudentWeaponType,
 } from '@/types/student';
 
+/** localization.min.json 중 쓰는 부분 — BuffName 키는 `Buff_ATK`, `Debuff_HIT`, `CC_Stunned`, `Special_Fury` 형식 */
+interface SchaleDBLocalization {
+  BuffName?: Record<string, string>;
+}
+
 // --- 매핑 테이블 ---
 
 const BULLET_TYPE_MAP: Record<string, AttackType> = {
@@ -45,16 +50,14 @@ export class SchaleDBStudentRepository {
 
   /** 학생 상세 정보 (schaleId로 조회) */
   static async getStudentById(schaleId: number): Promise<StudentDetail | null> {
-    const raw = await fetchSchaleDB<SchaleDBStudentMap>('students');
+    const [raw, localization] = await Promise.all([
+      fetchSchaleDB<SchaleDBStudentMap>('students'),
+      // 스킬 설명 태그의 한국어 이름용 — 못 받아도 상세 페이지는 보여 준다 (아래 손 매핑으로 대체)
+      fetchSchaleDB<SchaleDBLocalization>('localization').catch(() => null),
+    ]);
     const found = raw[String(schaleId)];
     if (!found) return null;
-    return mapToStudentDetail(found);
-  }
-
-  /** 전체 학생 수 */
-  static async getStudentCount(): Promise<number> {
-    const raw = await fetchSchaleDB<SchaleDBStudentMap>('students');
-    return Object.keys(raw).length;
+    return mapToStudentDetail(found, localization?.BuffName ?? {});
   }
 }
 
@@ -78,7 +81,7 @@ function mapToStudent(s: SchaleDBStudent): Student {
   };
 }
 
-function mapToStudentDetail(s: SchaleDBStudent): StudentDetail {
+function mapToStudentDetail(s: SchaleDBStudent, buffName: Record<string, string>): StudentDetail {
   const base = mapToStudent(s);
 
   return {
@@ -109,7 +112,7 @@ function mapToStudentDetail(s: SchaleDBStudent): StudentDetail {
       ammoCost: s.AmmoCost,
       regenCost: s.RegenCost,
     },
-    skills: mapSkills(s.Skills),
+    skills: mapSkills(s.Skills, buffName),
     weapon: {
       name: s.Weapon?.Name ?? '',
       description: s.Weapon?.Desc ?? '',
@@ -124,25 +127,31 @@ function mapToStudentDetail(s: SchaleDBStudent): StudentDetail {
   };
 }
 
-/** Skills 객체 키 → StudentSkillType 매핑 순서 */
-const SKILL_KEY_ORDER: { key: string; type: 'EX' | 'Normal' | 'Passive' | 'Sub' }[] = [
+/**
+ * SchaleDB Skills 객체 키 → 게임 스킬 분류 (표시 순서).
+ * SchaleDB 의 `Normal` 은 평타(이름 · 설명 없음)라 표시하지 않고, 게임의 "기본 스킬" 은 `Public` 이다.
+ * `GearPublic` = 애장품으로 강화된 기본 스킬, `WeaponPassive` = 고유무기 2성으로 강화된 강화 스킬.
+ */
+const SKILL_KEY_ORDER: { key: string; type: StudentSkill['type']; enhanced?: boolean }[] = [
   { key: 'Ex', type: 'EX' },
-  { key: 'Normal', type: 'Normal' },
+  { key: 'Public', type: 'Normal' },
+  { key: 'GearPublic', type: 'Normal', enhanced: true },
   { key: 'Passive', type: 'Passive' },
-  { key: 'WeaponPassive', type: 'Passive' },
-  { key: 'Public', type: 'Sub' },
-  { key: 'GearPublic', type: 'Sub' },
+  { key: 'WeaponPassive', type: 'Passive', enhanced: true },
   { key: 'ExtraPassive', type: 'Sub' },
 ];
 
-function mapSkills(skills: Record<string, SchaleDBSkill> | SchaleDBSkill[] | undefined): StudentSkill[] {
+function mapSkills(
+  skills: Record<string, SchaleDBSkill> | SchaleDBSkill[] | undefined,
+  buffName: Record<string, string>,
+): StudentSkill[] {
   if (!skills) return [];
 
   // 배열 형태 (구버전 호환)
   if (Array.isArray(skills)) {
     return skills.map((sk, idx) => ({
       name: sk.Name ?? `스킬 ${idx + 1}`,
-      description: resolveSkillDesc(sk.Desc, sk.Parameters),
+      description: resolveSkillDesc(sk.Desc, sk.Parameters, buffName),
       type: 'Normal' as const,
       icon: sk.Icon ?? '',
       cost: sk.Cost,
@@ -151,13 +160,14 @@ function mapSkills(skills: Record<string, SchaleDBSkill> | SchaleDBSkill[] | und
 
   // 객체 형태 (신버전)
   const result: StudentSkill[] = [];
-  for (const { key, type } of SKILL_KEY_ORDER) {
+  for (const { key, type, enhanced } of SKILL_KEY_ORDER) {
     const sk = skills[key];
     if (!sk) continue;
     result.push({
       name: sk.Name ?? key,
-      description: resolveSkillDesc(sk.Desc, sk.Parameters),
+      description: resolveSkillDesc(sk.Desc, sk.Parameters, buffName),
       type,
+      ...(enhanced ? { enhanced } : {}),
       icon: sk.Icon ?? '',
       cost: sk.Cost,
     });
@@ -206,15 +216,22 @@ const STAT_TAG_LABELS: Record<string, string> = {
   AidAttitude: '지원 태도',
 };
 
-/** 스킬 설명의 <?1>, <?2> 및 <b:StatName> 태그를 치환 */
-function resolveSkillDesc(desc?: string, params?: string[][]): string {
+/** 설명 태그 종류 → localization BuffName 키 접두사 (b 버프 · d 디버프 · c 군중 제어 · s 특수 상태) */
+const BUFF_NAME_PREFIX: Record<string, string> = { b: 'Buff_', d: 'Debuff_', c: 'CC_', s: 'Special_' };
+
+/** 스킬 설명의 <?1>, <?2> 및 <b:…> <d:…> <c:…> <s:…> <kb:…> 태그를 치환 */
+function resolveSkillDesc(desc: string | undefined, params: string[][] | undefined, buffName: Record<string, string>): string {
   if (!desc) return '';
 
-  // 1. <b:StatName> 또는 <b:StatName='텍스트'> → 한국어 스탯명
-  let result = desc.replace(/<b:(\w+)(?:='([^']*)')?>/g, (_match, tag, inlineText) => {
+  // 1. <b:Name> 또는 <b:Name='텍스트'> (d · c · s 도 같은 형식) → 인라인 텍스트 > SchaleDB 공식 이름 > 손 매핑 > 키 그대로
+  let result = desc.replace(/<([bdcs]):(\w+)(?:='([^']*)')?>/g, (_match, kind: string, tag: string, inlineText?: string) => {
     if (inlineText) return inlineText;
-    return STAT_TAG_LABELS[tag] ?? tag;
+    return buffName[BUFF_NAME_PREFIX[kind] + tag] ?? STAT_TAG_LABELS[tag] ?? tag;
   });
+  // 넉백 거리 (예: "1타마다 적을 <kb:1>씩 넉백") — 거리 값은 스킬 효과 데이터에 있어 여기선 문구로 대신
+  result = result.replace(/<kb:[^>]*>/g, '일정 거리');
+  // 공격 속성 색 표시용 HTML (<b class='ba-col-mystic'>신비</b>) — 설명은 텍스트로 출력하므로 태그만 제거
+  result = result.replace(/<b class='[^']*'>|<\/b>/g, '');
 
   // 2. <?1>, <?2> → Parameters 최대 레벨 값
   if (params && params.length > 0) {

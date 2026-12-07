@@ -4,6 +4,7 @@ import type { NoteType, SecretNoteFormData } from '@/types/secretNote';
 import { SecretNoteRepository } from '@/repositories/secretNoteRepository';
 import { useAuthStore } from '@/stores/authStore';
 import { getPlugin, ALL_PLUGINS } from '@/service/secretNote/plugins/registry';
+import { AppError } from '@/utils/AppError';
 
 export default function SecretNoteFormPage() {
   const { id } = useParams<{ id: string }>();
@@ -13,6 +14,8 @@ export default function SecretNoteFormPage() {
 
   const [title, setTitle] = useState('');
   const [customSlug, setCustomSlug] = useState('');
+  /** 수정 시 불러온 슬러그 — 바뀌었을 때만 저장에 보낸다 */
+  const [originalSlug, setOriginalSlug] = useState('');
   const [noteType, setNoteType] = useState<NoteType>('free');
   const [pluginData, setPluginData] = useState<unknown>(() => getPlugin('free').createEmpty());
   const [loading, setLoading] = useState(false);
@@ -25,6 +28,7 @@ export default function SecretNoteFormPage() {
         const note = await SecretNoteRepository.getNoteById(id);
         setTitle(note.title);
         setCustomSlug(note.slug);
+        setOriginalSlug(note.slug);
         setNoteType(note.noteType);
         const loaded = getPlugin(note.noteType).deserialize({
           content: note.content,
@@ -42,8 +46,13 @@ export default function SecretNoteFormPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  // 슬러그: 새 노트는 입력했을 때, 수정은 불러온 값에서 바꿨을 때만 보낸다 (비우면 새 노트는 자동 생성 · 수정은 기존 유지)
+  const trimmedSlug = customSlug.trim();
+  const slugToSend = trimmedSlug && trimmedSlug !== originalSlug ? trimmedSlug : undefined;
+  const slugError = slugToSend ? SecretNoteRepository.validateCustomSlug(slugToSend) : null;
+
   const handleSubmit = async () => {
-    if (!title.trim()) return;
+    if (!title.trim() || slugError) return;
     setLoading(true);
 
     try {
@@ -52,7 +61,7 @@ export default function SecretNoteFormPage() {
         title,
         noteType,
         pluginData,
-        customSlug: customSlug.trim() || undefined,
+        customSlug: slugToSend,
       };
 
       if (isEdit && id) {
@@ -63,7 +72,8 @@ export default function SecretNoteFormPage() {
       navigate('/admin/notes');
     } catch (error) {
       console.error('Failed to save secret note:', error);
-      alert('저장에 실패했습니다.');
+      // 슬러그 형식 · 중복은 원인을 알려 준다
+      alert(error instanceof AppError && (error.code === 'VALIDATION' || error.code === 'CONFLICT') ? error.message : '저장에 실패했습니다.');
     } finally {
       setLoading(false);
     }
@@ -97,7 +107,7 @@ export default function SecretNoteFormPage() {
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={loading || !title.trim()}
+            disabled={loading || !title.trim() || slugError !== null}
             className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 dark:disabled:bg-indigo-800 text-white font-bold py-1.5 px-3 md:py-2 md:px-4 rounded-lg transition-colors text-xs md:text-sm"
           >
             {loading ? '저장 중...' : isEdit ? '수정하기' : '작성하기'}
@@ -157,12 +167,21 @@ export default function SecretNoteFormPage() {
             type="text"
             value={customSlug}
             onChange={(e) => setCustomSlug(e.target.value)}
-            className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white dark:bg-slate-700 dark:text-slate-100 font-mono text-sm"
-            placeholder="비우면 자동 생성됩니다"
+            className={`w-full p-2.5 border rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white dark:bg-slate-700 dark:text-slate-100 font-mono text-sm ${
+              slugError ? 'border-red-400 dark:border-red-600' : 'border-gray-300 dark:border-slate-600'
+            }`}
+            placeholder={isEdit ? '비우면 기존 주소를 유지합니다' : '비우면 자동 생성됩니다'}
           />
-          <p className="text-xs text-gray-400 dark:text-slate-400 mt-1 font-mono">
-            공개 URL: /n/{customSlug || '<자동 생성>'}
-          </p>
+          {slugError ? (
+            <p className="text-xs text-red-600 dark:text-red-400 mt-1">{slugError}</p>
+          ) : (
+            <p className="text-xs text-gray-400 dark:text-slate-400 mt-1 font-mono">
+              공개 URL: /n/{trimmedSlug || (isEdit ? originalSlug : '<자동 생성>')}
+            </p>
+          )}
+          {isEdit && slugToSend && !slugError && (
+            <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">저장하면 기존 주소(/n/{originalSlug})는 더 이상 열리지 않습니다.</p>
+          )}
         </div>
 
         <div>

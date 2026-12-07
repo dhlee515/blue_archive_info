@@ -6,14 +6,12 @@ import { CURATED_LUCIDE_ICONS } from './icons';
 import RichTextEditor from '@/service/guide/components/RichTextEditor';
 import { ImageRepository } from '@/repositories/imageRepository';
 import { bodyForEditor } from './bodyFormat';
+// crypto.randomUUID 를 직접 부르면 LAN IP 로 띄운 개발 서버(보안 컨텍스트 아님)에서 항목 추가가 실패한다
+import { newId } from '@/utils/id';
 
 interface Props {
   value: RulesData;
   onChange: (v: RulesData) => void;
-}
-
-function newId(): string {
-  return crypto.randomUUID();
 }
 
 export default function RulesEditor({ value, onChange }: Props) {

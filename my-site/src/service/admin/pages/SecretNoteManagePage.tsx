@@ -27,7 +27,8 @@ export default function SecretNoteManagePage() {
 
   const handleCopyLink = async (note: SecretNote) => {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/n/${note.slug}`);
+      // 예전 사용자 지정 슬러그에는 URL 에 쓸 수 없는 문자가 있을 수 있어 인코딩 (라우터가 다시 디코딩)
+      await navigator.clipboard.writeText(`${window.location.origin}/n/${encodeURIComponent(note.slug)}`);
       setCopiedId(note.id);
       setTimeout(() => setCopiedId((prev) => (prev === note.id ? null : prev)), 1500);
     } catch (error) {

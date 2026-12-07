@@ -3,11 +3,13 @@ import { Link } from 'react-router';
 import type { Guide, Category } from '@/types/guide';
 import { GuideRepository } from '@/repositories/guideRepository';
 import { CategoryRepository } from '@/repositories/categoryRepository';
+import { InternalCategoryRepository } from '@/repositories/internalCategoryRepository';
 import { useAuthStore } from '@/stores/authStore';
 
 export default function DeletedGuidesPage() {
   const [guides, setGuides] = useState<Guide[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [internalCategories, setInternalCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const user = useAuthStore((s) => s.user);
@@ -15,12 +17,15 @@ export default function DeletedGuidesPage() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const [guideData, catData] = await Promise.all([
+        // 삭제된 내부 공지도 섞여 나오므로 내부 카테고리도 불러온다 (관리자 전용 페이지)
+        const [guideData, catData, internalCatData] = await Promise.all([
           GuideRepository.getDeletedGuides(),
           CategoryRepository.getCategories(),
+          InternalCategoryRepository.getCategories().catch(() => [] as Category[]),
         ]);
         setGuides(guideData);
         setCategories(catData);
+        setInternalCategories(internalCatData);
       } catch (error) {
         console.error('Failed to fetch deleted guides:', error);
       } finally {
@@ -58,12 +63,18 @@ export default function DeletedGuidesPage() {
       {guides.length > 0 ? (
         <div className="flex flex-col">
           {guides.map((guide) => {
-            const categoryName = categories.find((c) => c.id === guide.categoryId)?.name ?? '';
+            const cats = guide.isInternal ? internalCategories : categories;
+            const categoryName = cats.find((c) => c.id === guide.categoryId)?.name ?? '';
             return (
               <div
                 key={guide.id}
                 className="flex items-center gap-3 px-4 py-3 bg-gray-50 dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700 last:border-b-0"
               >
+                {guide.isInternal && (
+                  <span className="text-xs px-1.5 py-0.5 bg-yellow-50 dark:bg-yellow-900/40 text-yellow-700 dark:text-yellow-300 rounded font-bold whitespace-nowrap">
+                    내부
+                  </span>
+                )}
                 {categoryName && (
                   <span className="text-xs px-1.5 py-0.5 bg-gray-200 dark:bg-slate-600 text-gray-500 dark:text-slate-300 rounded font-medium whitespace-nowrap">
                     {categoryName}

@@ -54,9 +54,10 @@ export default function WeaponTargetInput({ value, weaponStar, onChange }: Props
             disabled={currentLocked}
             value={value.currentLevel}
             zeroAsEmpty
-            onChange={(n) => {
+            onChange={(n) => onChange({ currentLevel: clampCurrent(n), targetLevel: value.targetLevel })}
+            onCommit={(n) => {
               const currentLevel = clampCurrent(n);
-              onChange({ currentLevel, targetLevel: Math.max(currentLevel, value.targetLevel) });
+              if (value.targetLevel < currentLevel) onChange({ currentLevel, targetLevel: currentLevel });
             }}
             className="w-16 p-1.5 text-sm border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none dark:bg-slate-700 dark:text-slate-100 text-center disabled:bg-gray-100 disabled:dark:bg-slate-800 disabled:cursor-not-allowed disabled:text-gray-400"
             placeholder={currentLocked ? '—' : String(currentMin)}
@@ -86,9 +87,10 @@ export default function WeaponTargetInput({ value, weaponStar, onChange }: Props
             disabled={targetLocked}
             value={value.targetLevel}
             zeroAsEmpty
-            onChange={(n) => {
+            onChange={(n) => onChange({ currentLevel: value.currentLevel, targetLevel: clampTarget(n) })}
+            onCommit={(n) => {
               const targetLevel = clampTarget(n);
-              onChange({ currentLevel: Math.min(value.currentLevel, targetLevel), targetLevel });
+              if (value.currentLevel > targetLevel) onChange({ currentLevel: targetLevel, targetLevel });
             }}
             className="w-16 p-1.5 text-sm border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none dark:bg-slate-700 dark:text-slate-100 text-center disabled:bg-gray-100 disabled:dark:bg-slate-800 disabled:cursor-not-allowed disabled:text-gray-400"
             placeholder={targetLocked ? '—' : String(targetMin)}

@@ -14,6 +14,11 @@ interface Props extends NativeProps {
   emptyValue?: number;
   /** 값이 0 이면 빈칸으로 표시 (placeholder 노출용) */
   zeroAsEmpty?: boolean;
+  /**
+   * 입력 확정(blur, 또는 이 prop 이 있을 때 Enter) 시 보정까지 끝난 최종 값으로 한 번 호출.
+   * onChange 는 "12" 를 칠 때 1 → 12 처럼 중간 값마다 불리므로, 다른 칸을 맞추는 처리는 여기서 한다.
+   */
+  onCommit?: (value: number) => void;
 }
 
 /**
@@ -30,12 +35,23 @@ export default function NumberInput({
   max = Number.MAX_SAFE_INTEGER,
   emptyValue,
   zeroAsEmpty = false,
+  onCommit,
   onFocus,
   onBlur,
+  onKeyDown,
   ...rest
 }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? (zeroAsEmpty && value === 0 ? '' : String(value));
+
+  /** draft 를 범위 안 값으로 확정. 입력한 적이 없으면(draft null) 아무것도 하지 않음 */
+  const commit = () => {
+    if (draft === null) return;
+    const n = draft === '' ? (emptyValue ?? min) : Math.max(min, Math.min(max, Number(draft)));
+    if (n !== value) onChange(n);
+    setDraft(null);
+    onCommit?.(n);
+  };
 
   return (
     <input
@@ -62,12 +78,12 @@ export default function NumberInput({
         setDraft(raw);
         if (n >= min) onChange(n);
       }}
+      onKeyDown={(e) => {
+        if (onCommit && e.key === 'Enter' && !e.nativeEvent.isComposing) commit();
+        onKeyDown?.(e);
+      }}
       onBlur={(e) => {
-        if (draft !== null) {
-          const n = draft === '' ? (emptyValue ?? min) : Math.max(min, Math.min(max, Number(draft)));
-          if (n !== value) onChange(n);
-        }
-        setDraft(null);
+        commit();
         onBlur?.(e);
       }}
     />

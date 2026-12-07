@@ -1,4 +1,4 @@
-import DOMPurify from 'dompurify';
+import { sanitizeHtml } from '@/utils/sanitizeHtml';
 import '@/styles/editor.css';
 
 interface Props {
@@ -28,7 +28,7 @@ export default function FreeViewer({ data, title, createdAt, updatedAt }: Props)
 
           <div
             className="tiptap-editor prose max-w-none text-gray-700 dark:text-slate-300"
-            dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(data) }}
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(data) }}
           />
         </div>
       </article>
