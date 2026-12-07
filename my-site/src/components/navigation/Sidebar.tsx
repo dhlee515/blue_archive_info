@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { ChevronDown } from 'lucide-react';
+import type { AuthUser } from '@/types/auth';
 import { useAuthStore } from '@/stores/authStore';
 import { canEditRole, isAdminRole } from '@/utils/roles';
 import { MeetupRepository } from '@/repositories/meetupRepository';
@@ -43,6 +44,64 @@ const navItems: NavItem[] = [
   },
 ];
 
+const linkBase = 'px-4 py-2 rounded-md font-medium transition-colors block';
+const linkActive = 'bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300';
+const linkIdle = 'text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-slate-100';
+
+/**
+ * 상단 계정 영역 링크 (로그인했을 때, 로그아웃 버튼 위). 순서 = 표시 순서.
+ * 보이는 조건은 화면 편의일 뿐 — 실제 권한은 라우트 가드(router)와 RLS 가 정한다.
+ */
+interface AccountLink {
+  name: string;
+  path: string;
+  visible: (ctx: { user: AuthUser; isMeetupTreasurer: boolean }) => boolean;
+  /** 현재 페이지가 이 메뉴에 속하는지 (`?internal=true` 인 정보글 작성 · 수정 화면은 내부 공지) */
+  isActive: (pathname: string, isInternalContext: boolean) => boolean;
+  /** 활성일 때 색 (메뉴마다 다름) */
+  activeClass: string;
+}
+
+const ACCOUNT_LINKS: AccountLink[] = [
+  {
+    name: '유저 관리',
+    path: '/admin/users',
+    visible: ({ user }) => isAdminRole(user.role),
+    isActive: (p) => p === '/admin/users',
+    activeClass: 'bg-red-50 dark:bg-red-900/40 text-red-700 dark:text-red-300',
+  },
+  {
+    // 부관리자 이상 (20261207_secret_notes_editor)
+    name: '비밀 노트',
+    path: '/admin/notes',
+    visible: ({ user }) => canEditRole(user.role),
+    isActive: (p) => p === '/admin/notes' || p.startsWith('/admin/notes/') || p === '/admin/deleted-notes',
+    activeClass: 'bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300',
+  },
+  {
+    // admin 편집 / editor 열람 / 총무는 자기 모임 편집 (일반 회원은 총무인 모임이 있을 때만)
+    name: '모임 회계',
+    path: '/admin/meetups',
+    visible: ({ user, isMeetupTreasurer }) => canEditRole(user.role) || isMeetupTreasurer,
+    isActive: (p) => p === '/admin/meetups' || p.startsWith('/admin/meetups/'),
+    activeClass: 'bg-teal-50 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300',
+  },
+  {
+    name: '내부 공지',
+    path: '/admin/notices',
+    visible: ({ user }) => canEditRole(user.role),
+    isActive: (p, isInternalContext) => p === '/admin/notices' || isInternalContext,
+    activeClass: 'bg-yellow-50 dark:bg-yellow-900/40 text-yellow-700 dark:text-yellow-300',
+  },
+  {
+    name: '마이페이지',
+    path: '/mypage',
+    visible: () => true,
+    isActive: (p) => p === '/mypage',
+    activeClass: linkActive,
+  },
+];
+
 const STORAGE_KEY = 'sidebar.openGroups';
 const DEFAULT_OPEN: string[] = ['정보', '계산기', '플래너'];
 
@@ -64,7 +123,6 @@ export default function Sidebar({ isOpen, onClose }: Props) {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const isInternalContext = searchParams.get('internal') === 'true';
-  const isInternalActive = location.pathname === '/admin/notices' || isInternalContext;
   const user = useAuthStore((s) => s.user);
   const signOut = useAuthStore((s) => s.signOut);
 
@@ -137,84 +195,22 @@ export default function Sidebar({ isOpen, onClose }: Props) {
     onClose();
   };
 
-  const linkBase = 'px-4 py-2 rounded-md font-medium transition-colors block';
-  const linkActive = 'bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300';
-  const linkIdle = 'text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-slate-100';
-
   const navContent = (
     <div className="p-4 flex flex-col gap-2 h-full overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {/* 상단: 로그인/로그아웃, 마이페이지, 유저 관리 */}
       <div className="flex flex-col gap-1 pb-3 border-b border-gray-200 dark:border-slate-700 mb-1">
         {user ? (
           <>
-            {isAdminRole(user.role) && (
+            {ACCOUNT_LINKS.filter((l) => l.visible({ user, isMeetupTreasurer })).map((l) => (
               <Link
-                to="/admin/users"
+                key={l.path}
+                to={l.path}
                 onClick={onClose}
-                className={`px-4 py-2 rounded-md font-medium transition-colors block ${
-                  location.pathname === '/admin/users'
-                    ? 'bg-red-50 dark:bg-red-900/40 text-red-700 dark:text-red-300'
-                    : 'text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-slate-100'
-                }`}
+                className={`${linkBase} ${l.isActive(location.pathname, isInternalContext) ? l.activeClass : linkIdle}`}
               >
-                유저 관리
+                {l.name}
               </Link>
-            )}
-            {canEditRole(user.role) && (
-              // 비밀 노트: 부관리자 이상 (20261207_secret_notes_editor)
-              <Link
-                to="/admin/notes"
-                onClick={onClose}
-                className={`px-4 py-2 rounded-md font-medium transition-colors block ${
-                  location.pathname === '/admin/notes'
-                    || location.pathname.startsWith('/admin/notes/')
-                    || location.pathname === '/admin/deleted-notes'
-                    ? 'bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300'
-                    : 'text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-slate-100'
-                }`}
-              >
-                비밀 노트
-              </Link>
-            )}
-            {(canEditRole(user.role) || isMeetupTreasurer) && (
-              // 모임 회계: admin 편집 / editor 열람 / 총무는 자기 모임 편집
-              <Link
-                to="/admin/meetups"
-                onClick={onClose}
-                className={`px-4 py-2 rounded-md font-medium transition-colors block ${
-                  location.pathname === '/admin/meetups'
-                    || location.pathname.startsWith('/admin/meetups/')
-                    ? 'bg-teal-50 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300'
-                    : 'text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-slate-100'
-                }`}
-              >
-                모임 회계
-              </Link>
-            )}
-            {canEditRole(user.role) && (
-              <Link
-                to="/admin/notices"
-                onClick={onClose}
-                className={`px-4 py-2 rounded-md font-medium transition-colors block ${
-                  isInternalActive
-                    ? 'bg-yellow-50 dark:bg-yellow-900/40 text-yellow-700 dark:text-yellow-300'
-                    : 'text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-slate-100'
-                }`}
-              >
-                내부 공지
-              </Link>
-            )}
-            <Link
-              to="/mypage"
-              onClick={onClose}
-              className={`px-4 py-2 rounded-md font-medium transition-colors block ${
-                location.pathname === '/mypage'
-                  ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300'
-                  : 'text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-slate-100'
-              }`}
-            >
-              마이페이지
-            </Link>
+            ))}
             <button
               onClick={handleSignOut}
               className="px-4 py-2 text-left rounded-md font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/50 transition-colors"
@@ -226,7 +222,7 @@ export default function Sidebar({ isOpen, onClose }: Props) {
           <Link
             to="/login"
             onClick={onClose}
-            className="px-4 py-2 rounded-md font-medium text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-slate-100 transition-colors block"
+            className={`${linkBase} ${linkIdle}`}
           >
             로그인
           </Link>
