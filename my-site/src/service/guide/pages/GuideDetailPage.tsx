@@ -81,9 +81,18 @@ export default function GuideDetailPage() {
   }
 
   if (!guide) {
+    // 내부 공지 · 삭제된 글은 서버(RLS)가 부관리자 이상에게만 돌려주므로, 비로그인이면 "없음" 과 구분할 수 없다
+    const loginTo = `/login?redirect=${encodeURIComponent(location.pathname + location.search)}`;
     return (
       <div className="text-center py-12">
         <p className="text-gray-400 dark:text-slate-400 mb-4">정보글을 찾을 수 없습니다.</p>
+        {!user && (
+          <p className="text-sm text-gray-500 dark:text-slate-400 mb-4">
+            내부 공지라면{' '}
+            <Link to={loginTo} className="text-blue-600 dark:text-blue-400 hover:underline">로그인</Link>
+            {' '}후 볼 수 있습니다.
+          </p>
+        )}
         <Link to={backTo} className="text-blue-600 dark:text-blue-400 hover:underline">목록으로 돌아가기</Link>
       </div>
     );
