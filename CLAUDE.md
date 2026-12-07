@@ -21,6 +21,7 @@ Versions are the installed ones (`package.json` uses `^` ranges with lower minim
 - **dnd-kit** (drag-and-drop: category ordering, planner student ordering, event card-matching board)
 - **Tauri 2** (desktop wrapper) with plugins: `updater`, `store`, `dialog`, `process` (+ `log` in debug builds)
 - **Others**: `lucide-react` (icons), `dompurify` (sanitizes stored HTML in guide / secret note viewers through `utils/sanitizeHtml.ts` — see Gotchas), `modern-screenshot` (reroll page PNG export), `tesseract.js` + `@huggingface/transformers` (browser OCR, on hold)
+- **vitest 5** (dev only — pure-function tests, see Commands)
 - **Package manager**: npm
 
 ## Commands
@@ -30,13 +31,21 @@ npm run dev          # Vite dev server on http://localhost:5173
 npm run build        # tsc + vite build → dist/
 npm run preview      # Preview production build
 npm run type-check   # tsc --noEmit
+npm test             # vitest run (pure-function tests, src/**/*.test.ts)
+npm run test:watch   # vitest in watch mode
 npm run tauri:dev    # Tauri desktop in dev (spawns Vite via beforeDevCommand)
 npm run tauri:build  # Tauri desktop production build + updater artifacts
 npm run build:ocr-index  # Build public/ocr/* matching index (tsx tools/ocr_build_index.ts)
 npm run verify:ocr       # OCR pipeline check (tsx tools/ocr_verify.ts)
 ```
 
-Run these from `my-site/`. There is **no test runner** — verify changes with `npm run type-check` and by running the app. `tsconfig.json` includes only `src`, so `tools/` and `vite.config.ts` are not type-checked.
+Run these from `my-site/`. Verify changes with `npm run type-check`, `npm test` and by running the app.
+- **Tests** (vitest 5, since 2026-12-07): `vitest.config.ts` merges `vite.config.ts`, so `@/` works.
+  - Tests cover only pure functions in the Node environment: date / content codec / chunk-reload guard, planner target normalization / backup parsing / cost calculators / EXP conversion, bond and report calculators, secret-note codecs and the rule-icon list, and meetup settlement. Settlement has seeded random ledgers that check Σ balances = 0 and that every node ends at 0 after the transfers.
+  - Expected values come from the `data/planner` tables and documented totals, not from running the code.
+  - Repositories and pages aren't tested: `lib/supabase.ts` throws at import without env vars.
+  - Put a new test next to its module as `*.test.ts`.
+- `tsconfig.json` has `noUnusedLocals` / `noUnusedParameters` on (prefix an intentionally unused parameter with `_`). It includes only `src`, so `tools/`, `vite.config.ts` and `vitest.config.ts` are not type-checked.
 
 ## Architecture
 
@@ -243,7 +252,7 @@ VITE_SUPABASE_ANON_KEY=  # Supabase anon/public key
 - Public share links are built from `window.location.origin` (`MeetupLedgerPage`, `SecretNoteManagePage`), which is the app-internal origin inside Tauri — deferred until the desktop app is actually served (`PLAN_meetup_ledger.md` §9)
 - Planner bond recommendation limits (ignores in-rank progress EXP, may pick limited bouquets, ignores the gift selection box) — see Cultivation planner notes
 - Root `STATUS_cultivation_planner.md` (2026-04-29) / `NEXT_STEPS_cultivation_planner.md` (2026-05-01) are outdated: items they list as pending — weapon star (엘레프), skills, potentials, student card drag ordering — are implemented
-- Unused OCR code kept while OCR is on hold: `disposeTesseract`, `buildGridForPeriod`; the OCR index's `icons.bin` (~11 MB) is downloaded but never read. (Other dead exports and `GuideCard.tsx` were removed 2026-12-07.)
+- Unused OCR code kept while OCR is on hold: `disposeTesseract`, `buildGridForPeriod` and `HARMONIC_CHECK_MIN_RATIO` (the last two are `export`ed only so `noUnusedLocals` passes); the OCR index's `icons.bin` (~11 MB) is downloaded but never read. (Other dead exports and `GuideCard.tsx` were removed 2026-12-07.)
 - Unused fields kept on purpose: `CatalogGroup.hint` / `defaultOpen` (never rendered), `MeetupLedgerData.version` / `MeetupPublicSnapshot.version` (written for future migrations)
 - Stale comment: `OcrImportDialog` still mentions OpenCV and ~25 MB downloads (OCR on hold)
 
