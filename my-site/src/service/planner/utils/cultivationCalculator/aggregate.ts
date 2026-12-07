@@ -11,8 +11,9 @@ import type {
   PlannerTargets,
   RequiredMaterials,
 } from '@/types/planner';
+import { calculateBondExp, getFavorItems } from '@/game/bond';
+import { calculateLevelCost } from '@/game/level';
 import { addTo, mergeInto, type EquipmentMap } from './_shared';
-import { calculateLevelCost } from './levelCost';
 import {
   calculateEquipmentCost,
   calculateGearCost,
@@ -21,11 +22,7 @@ import {
 } from './gearWeapon';
 import { calculateSkillsCost } from './skills';
 import { calculatePotentialsCost } from './potentials';
-import {
-  calculateBondExp,
-  calculateBondGifts,
-  getFavorItems,
-} from './bondGifts';
+import { calculateBondGifts } from './bondGifts';
 
 /**
  * 학생 1명의 모든 요소(level/gear/weapon/equipment)를 합산.

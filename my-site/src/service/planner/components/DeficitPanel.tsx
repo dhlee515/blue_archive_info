@@ -6,7 +6,7 @@ import {
   breakdownStudentExp,
   breakdownWeaponExpAsParts,
   type BreakdownItem,
-} from '../utils/expConversion';
+} from '@/game/expItems';
 import { itemIconUrl, equipmentImageUrl, studentIconUrl } from '@/lib/schaledbImage';
 import MaterialCell from './MaterialCell';
 

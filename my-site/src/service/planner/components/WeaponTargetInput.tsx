@@ -1,5 +1,5 @@
 import type { WeaponRange, WeaponStarRange } from '@/types/planner';
-import { getWeaponMaxLevelForStar, getWeaponMinLevelForStar } from '../utils/tables/weaponLevel';
+import { getWeaponMaxLevelForStar, getWeaponMinLevelForStar } from '@/game/tables/weaponLevel';
 import NumberInput from '@/components/form/NumberInput';
 
 interface Props {

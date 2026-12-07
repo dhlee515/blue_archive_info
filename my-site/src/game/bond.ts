@@ -1,18 +1,71 @@
-// 인연랭크 계산기 — 학생 1명 기준 필요 EXP / 선물 효율 / 도달 랭크 / 부족분 추천.
+// 인연랭크 · 선물 규칙 — 인연 계산기와 플래너 공통 (게임 규칙이라 기능 폴더가 아닌 src/game 에 둔다).
 //
 // 랭크 / EXP 표기:
 //   - CUMULATIVE_BOND_EXP[rank] = 인연랭크 1 에서 `rank` 까지의 누적 EXP
 //   - progress = 현재 랭크 구간 안에서 이미 쌓은 EXP (누적 아님). 0 ≤ progress < rankSpan(current)
 //
-// 선물 배수는 플래너와 같은 favorMultiplier (SchaleDB 공식) 를 쓴다.
+// 선물 배수는 SchaleDB 공식 `ExpValue × (min(matchingCount, 3) + 1)` (favorMultiplier).
 // 획득 가능 여부 / 미출시 판정은 SchaleDB Global 지역 기준 (한섭 포함).
 
 import type { SchaleDBItem, SchaleDBItemMap, SchaleDBStudent } from '@/types/schaledb';
 import { SCHALEDB_REGION } from '@/lib/schaledb';
-import { favorMultiplier } from '@/service/planner/utils/cultivationCalculator/bondGifts';
-import { BOND_MAX_LEVEL, CUMULATIVE_BOND_EXP } from '@/service/planner/utils/tables/bondExp';
+import { BOND_MAX_LEVEL, CUMULATIVE_BOND_EXP } from './tables/bondExp';
 
 const REGION = SCHALEDB_REGION.Global;
+
+// ── 선물 (플래너 · 계산기 공통) ─────────────────────────────
+
+/**
+ * 인연랭크 `current → target` 누적 EXP (진행 EXP 없이). 범위 밖은 1 ~ 최대로 자르고, 목표 ≤ 현재면 0.
+ * 진행 EXP 를 고려하려면 requiredBondExp.
+ */
+export function calculateBondExp(current: number, target: number): number {
+  const max = CUMULATIVE_BOND_EXP.length - 1;
+  const from = Math.max(1, Math.min(max, current));
+  const to = Math.max(from, Math.min(max, target));
+  return CUMULATIVE_BOND_EXP[to] - CUMULATIVE_BOND_EXP[from];
+}
+
+/**
+ * 학생-아이템 선호 배수 (1/2/3/4). SchaleDB common.js:5333-5347 와 동일 union 합산.
+ *   allTags = FavorItemTags ∪ FavorItemUniqueTags ∪ CommonFavorItemTags
+ *   matchCount = |item.Tags ∩ allTags|
+ *   배수 = min(matchCount, 3) + 1
+ *
+ * UniqueTags/CommonTags 도 동일하게 1점씩 카운트 (가중치 없음).
+ */
+export function favorMultiplier(
+  student: SchaleDBStudent,
+  item: SchaleDBItem,
+  commonTags: readonly string[],
+): 1 | 2 | 3 | 4 {
+  const allTags = new Set<string>([
+    ...(student.FavorItemTags ?? []),
+    ...(student.FavorItemUniqueTags ?? []),
+    ...commonTags,
+  ]);
+  const matchCount = (item.Tags ?? []).filter((t) => allTags.has(t)).length;
+  return (Math.min(matchCount, 3) + 1) as 1 | 2 | 3 | 4;
+}
+
+/** itemsData 에서 Favor 카테고리만 추출하는 헬퍼 */
+export function getFavorItems(itemsData: Record<string, SchaleDBItem>): SchaleDBItem[] {
+  return Object.values(itemsData).filter((it) => it.Category === 'Favor');
+}
+
+/**
+ * 내용물이 전부 Favor 인 택1 상자 (현재 SchaleDB 기준 "선물 선택 상자" 100008 → SR 선물 5000~5034).
+ * 이름 하드코딩 대신 ConsumeType + Items 로 판별 — 같은 성격의 상자가 추가되면 자동 포함.
+ */
+export function getFavorChoiceBoxes(itemsData: Record<string, SchaleDBItem>): SchaleDBItem[] {
+  return Object.values(itemsData).filter((it) => {
+    if (it.ConsumeType !== 'Choice') return false;
+    const contents = (it.Items ?? []).filter((c) => c.Type === 'Item');
+    return contents.length > 0 && contents.every((c) => itemsData[String(c.Id)]?.Category === 'Favor');
+  });
+}
+
+// ── 인연 계산기 (학생 1명 — 진행 EXP · 도달 랭크 · 효율표 · 부족분 추천) ──
 
 export interface GiftRow {
   item: SchaleDBItem;

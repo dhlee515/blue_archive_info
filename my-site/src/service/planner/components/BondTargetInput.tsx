@@ -1,5 +1,5 @@
 import type { BondRange } from '@/types/planner';
-import { BOND_MAX_LEVEL } from '../utils/tables/bondExp';
+import { BOND_MAX_LEVEL } from '@/game/tables/bondExp';
 import NumberInput from '@/components/form/NumberInput';
 
 interface Props {

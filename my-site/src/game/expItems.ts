@@ -1,6 +1,7 @@
-// EXP 환산 + 무기 부품 보너스 매핑 — exp_conversion.json 파생 헬퍼.
+// EXP 아이템 (활동 보고서 · 무기 부품 · 장비 강화석) — EXP 값 · 합계 · 등급별 분해 · 무기 부품 보너스 매핑.
+// exp_conversion.json 파생. 플래너 · 보고서 계산기 공통 (부족분용 합계 키 변환은 planner/utils/syntheticExp).
 //
-// 인벤토리 키 prefix:
+// 아이템 키 (플래너 인벤토리 · 보고서 계산기 공통) prefix:
 //   report:<id>   — 학생 활동 보고서 (items.min.json id 10~13)  — 학생 EXP 환산
 //   wpart:<id>    — 무기 부품 4시리즈 × 4등급 (equipment.min.json id 10~43)  — 무기 EXP 환산
 //   estone:<id>   — 장비 강화석 (equipment.min.json id 1~4)  — 일반 장비 EXP (현재 미환산, 인벤토리 입력만)
@@ -68,21 +69,6 @@ export function aggregateWeaponExp(inventory: Record<string, number>): number {
     sum += (inventory[it.key] ?? 0) * it.exp;
   }
   return sum;
-}
-
-/**
- * deficit 계산용 — 인벤토리에 student_exp / weapon_exp 합계 키를 채워서 반환.
- * 기존 student_exp / weapon_exp 값(있을 경우, 레거시) 도 합산해 보존.
- * 원본 인벤토리는 변경하지 않음 (immutable).
- */
-export function enrichInventoryWithSyntheticTotals(
-  inventory: Record<string, number>,
-): Record<string, number> {
-  return {
-    ...inventory,
-    student_exp: (inventory.student_exp ?? 0) + aggregateStudentExp(inventory),
-    weapon_exp: (inventory.weapon_exp ?? 0) + aggregateWeaponExp(inventory),
-  };
 }
 
 /** 부족 EXP 를 등급별 수량으로 분해한 결과 1행 */

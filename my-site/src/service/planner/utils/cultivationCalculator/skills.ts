@@ -12,7 +12,7 @@ import {
   NORMAL_SKILL_CREDIT_PER_STEP,
   NORMAL_SKILL_MASTERY_STEP,
   NORMAL_SKILL_MAX,
-} from '../tables/skillCost';
+} from '@/game/tables/skillCost';
 import { addMaterialRow, addTo, mergeInto } from './_shared';
 
 /**

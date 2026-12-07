@@ -1,44 +1,10 @@
-// 인연랭크 (Bond) — 선물 권장 + 매칭 배수.
+// 인연랭크 (Bond) — 플래너의 선물 권장.
 //
-// SchaleDB 의 `ExpValue × (min(matchingCount, 3) + 1)` 공식 사용 (배수 1~4).
-// 인연 EXP 누적 테이블은 ../tables/bondExp.
+// 선물 배수 · 인연 EXP · 선물 목록 같은 게임 규칙은 @/game/bond (인연 계산기와 공통).
 
 import type { SchaleDBItem, SchaleDBStudent } from '@/types/schaledb';
 import type { BondRange, InventoryMap, RequiredMaterials } from '@/types/planner';
-import { CUMULATIVE_BOND_EXP } from '../tables/bondExp';
-
-/**
- * 인연랭크 `current → target` 누적 EXP.
- * SchaleDB 의 `ExpValue × (min(matchingCount, 3) + 1)` 공식과 함께 사용.
- */
-export function calculateBondExp(current: number, target: number): number {
-  const max = CUMULATIVE_BOND_EXP.length - 1;
-  const from = Math.max(1, Math.min(max, current));
-  const to = Math.max(from, Math.min(max, target));
-  return CUMULATIVE_BOND_EXP[to] - CUMULATIVE_BOND_EXP[from];
-}
-
-/**
- * 학생-아이템 선호 배수 (1/2/3/4). SchaleDB common.js:5333-5347 와 동일 union 합산.
- *   allTags = FavorItemTags ∪ FavorItemUniqueTags ∪ CommonFavorItemTags
- *   matchCount = |item.Tags ∩ allTags|
- *   배수 = min(matchCount, 3) + 1
- *
- * UniqueTags/CommonTags 도 동일하게 1점씩 카운트 (가중치 없음).
- */
-export function favorMultiplier(
-  student: SchaleDBStudent,
-  item: SchaleDBItem,
-  commonTags: readonly string[],
-): 1 | 2 | 3 | 4 {
-  const allTags = new Set<string>([
-    ...(student.FavorItemTags ?? []),
-    ...(student.FavorItemUniqueTags ?? []),
-    ...commonTags,
-  ]);
-  const matchCount = (item.Tags ?? []).filter((t) => allTags.has(t)).length;
-  return (Math.min(matchCount, 3) + 1) as 1 | 2 | 3 | 4;
-}
+import { calculateBondExp, favorMultiplier } from '@/game/bond';
 
 /** 인연 권장 모드 (v2 확장 포인트). 현재는 'efficient' 만 지원. */
 export type BondMode = 'efficient';
@@ -104,21 +70,4 @@ export function calculateBondGifts(
   }
 
   return { recommended, shortfallExp: Math.max(0, remaining) };
-}
-
-/** itemsData 에서 Favor 카테고리만 추출하는 헬퍼 */
-export function getFavorItems(itemsData: Record<string, SchaleDBItem>): SchaleDBItem[] {
-  return Object.values(itemsData).filter((it) => it.Category === 'Favor');
-}
-
-/**
- * 내용물이 전부 Favor 인 택1 상자 (현재 SchaleDB 기준 "선물 선택 상자" 100008 → SR 선물 5000~5034).
- * 이름 하드코딩 대신 ConsumeType + Items 로 판별 — 같은 성격의 상자가 추가되면 자동 포함.
- */
-export function getFavorChoiceBoxes(itemsData: Record<string, SchaleDBItem>): SchaleDBItem[] {
-  return Object.values(itemsData).filter((it) => {
-    if (it.ConsumeType !== 'Choice') return false;
-    const contents = (it.Items ?? []).filter((c) => c.Type === 'Item');
-    return contents.length > 0 && contents.every((c) => itemsData[String(c.Id)]?.Category === 'Favor');
-  });
 }

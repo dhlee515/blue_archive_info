@@ -4,14 +4,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { InventoryMap, PlannerStudent } from '@/types/planner';
 import { useAuthStore } from '@/stores/authStore';
+import { EMPTY_GAME_DATA, loadCommonFavorTags, loadGameData, type GameData } from '@/game/gameData';
 import { aggregateAllWithBond, computeDeficit } from '../utils/cultivationCalculator';
-import { enrichInventoryWithSyntheticTotals } from '../utils/expConversion';
+import { enrichInventoryWithSyntheticTotals } from '../utils/syntheticExp';
 import { getPlannerRepo } from '../utils/plannerRepoFactory';
 import { usePlannerReloadKey } from '../utils/plannerEvents';
-import { EMPTY_GAME_DATA, loadCommonFavorTags, loadPlannerGameData, type PlannerGameData } from '../utils/plannerGameData';
 
 export interface PlannerLoaded {
-  gameData: PlannerGameData;
+  gameData: GameData;
   commonFavorTags: readonly string[];
   plannerStudents: PlannerStudent[];
   inventory: InventoryMap;
@@ -41,7 +41,7 @@ export function usePlannerData(options: Options = {}) {
   const isGuest = !user;
   const reloadKey = usePlannerReloadKey(isGuest ? 'local' : 'cloud');
 
-  const [gameData, setGameData] = useState<PlannerGameData>(EMPTY_GAME_DATA);
+  const [gameData, setGameData] = useState<GameData>(EMPTY_GAME_DATA);
   const [commonFavorTags, setCommonFavorTags] = useState<readonly string[]>([]);
   const [plannerStudents, setPlannerStudents] = useState<PlannerStudent[]>([]);
   const [inventory, setInventory] = useState<InventoryMap>({});
@@ -59,7 +59,7 @@ export function usePlannerData(options: Options = {}) {
     (async () => {
       try {
         const [gd, favorTags, students, inv] = await Promise.all([
-          loadPlannerGameData(),
+          loadGameData(),
           withFavorTags ? loadCommonFavorTags() : Promise.resolve([] as readonly string[]),
           studentsOptional ? repo.getStudents().catch(() => [] as PlannerStudent[]) : repo.getStudents(),
           repo.getInventory(),
@@ -105,7 +105,7 @@ export function usePlannerData(options: Options = {}) {
  */
 export function usePlannerDeficit(
   students: readonly PlannerStudent[],
-  gameData: PlannerGameData,
+  gameData: GameData,
   inventory: InventoryMap,
   commonFavorTags: readonly string[],
 ) {

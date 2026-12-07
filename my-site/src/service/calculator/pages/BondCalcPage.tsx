@@ -1,24 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { fetchSchaleDB } from '@/lib/schaledbCache';
 import { isReleasedInGlobal } from '@/lib/schaledb';
 import { giftReactionIconUrl, itemIconUrl, studentIconUrl } from '@/lib/schaledbImage';
 import type { SchaleDBItemMap, SchaleDBStudentMap } from '@/types/schaledb';
 import NumberInput from '@/components/form/NumberInput';
 import StudentPickerModal from '@/components/student/StudentPickerModal';
-import { getFavorChoiceBoxes, getFavorItems } from '@/service/planner/utils/cultivationCalculator/bondGifts';
-import { loadCommonFavorTags } from '@/service/planner/utils/plannerGameData';
-import { BOND_MAX_LEVEL } from '@/service/planner/utils/tables/bondExp';
+import { loadCommonFavorTags, loadStudentsAndItems } from '@/game/gameData';
+import { BOND_MAX_LEVEL } from '@/game/tables/bondExp';
 import {
   buildGiftTable,
   choiceBoxValue,
   clampProgress,
+  getFavorChoiceBoxes,
+  getFavorItems,
   holdingsExp,
   maxBondFromExp,
   rankSpan,
   requiredBondExp,
   suggestShortfall,
   type GiftRow,
-} from '../utils/bondCalc';
+} from '@/game/bond';
 
 function formatNumber(n: number): string {
   return n.toLocaleString('ko-KR');
@@ -60,9 +60,8 @@ export default function BondCalcPage() {
     let mounted = true;
     (async () => {
       try {
-        const [s, i, tags] = await Promise.all([
-          fetchSchaleDB<SchaleDBStudentMap>('students'),
-          fetchSchaleDB<SchaleDBItemMap>('items'),
+        const [{ students: s, items: i }, tags] = await Promise.all([
+          loadStudentsAndItems(),
           loadCommonFavorTags(),
         ]);
         if (!mounted) return;

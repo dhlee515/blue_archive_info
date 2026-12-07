@@ -3,7 +3,7 @@ import {
   POTENTIAL_MAX,
   POTENTIAL_STAT_LABEL,
   type PotentialStatKey,
-} from '../utils/tables/potentialLevel';
+} from '@/game/tables/potentialLevel';
 import NumberInput from '@/components/form/NumberInput';
 
 interface Props {

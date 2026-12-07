@@ -20,8 +20,8 @@
 //   Category 로 애착 선물 / 오파츠 분리. Artifact 는 스킬업과 공용이므로 별도 섹션.
 
 import type { SchaleDBEquipment, SchaleDBItem, SchaleDBStudent } from '@/types/schaledb';
-import { STUDENT_REPORTS, WEAPON_PART_SERIES, EQUIPMENT_STONES } from './expConversion';
-import { getFavorChoiceBoxes } from './cultivationCalculator/bondGifts';
+import { STUDENT_REPORTS, WEAPON_PART_SERIES, EQUIPMENT_STONES } from '@/game/expItems';
+import { getFavorChoiceBoxes } from '@/game/bond';
 
 const CATEGORY_LABEL: Record<string, string> = {
   Hat: '모자',

@@ -1,5 +1,5 @@
 import type { SkillRange, SkillsRange } from '@/types/planner';
-import { EX_SKILL_MAX, NORMAL_SKILL_MAX } from '../utils/tables/skillCost';
+import { EX_SKILL_MAX, NORMAL_SKILL_MAX } from '@/game/tables/skillCost';
 import NumberInput from '@/components/form/NumberInput';
 
 interface Props {

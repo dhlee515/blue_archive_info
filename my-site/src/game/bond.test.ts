@@ -2,18 +2,54 @@ import { describe, expect, it } from 'vitest';
 import type { SchaleDBItem, SchaleDBItemMap, SchaleDBStudent } from '@/types/schaledb';
 import {
   buildGiftTable,
+  calculateBondExp,
   choiceBoxValue,
   clampProgress,
   clampRank,
+  favorMultiplier,
+  getFavorChoiceBoxes,
+  getFavorItems,
   holdingsExp,
   isLimitedGift,
   maxBondFromExp,
   rankSpan,
   requiredBondExp,
   suggestShortfall,
-} from './bondCalc';
+} from './bond';
 
 // 인연 누적 EXP: [1] = 0, [2] = 15, [3] = 45, … [100] = 240,225 (data/planner/bond_exp.json)
+
+describe('누적 인연 EXP · 선물 배수 (플래너 · 계산기 공통)', () => {
+  it('calculateBondExp: 진행 EXP 없이 current → target', () => {
+    expect(calculateBondExp(1, 2)).toBe(15);
+    expect(calculateBondExp(2, 3)).toBe(30);
+    expect(calculateBondExp(1, 100)).toBe(240_225);
+    expect(calculateBondExp(20, 10)).toBe(0);
+    expect(calculateBondExp(1, 3)).toBe(requiredBondExp(1, 0, 3));
+  });
+
+  it('favorMultiplier: 겹치는 태그 수(최대 3) + 1, 고유 · 공통 태그 포함', () => {
+    const s = { FavorItemTags: ['a', 'b'], FavorItemUniqueTags: ['u'] } as unknown as SchaleDBStudent;
+    const gift = (Tags: string[]) => ({ Id: 1, ExpValue: 20, Tags }) as unknown as SchaleDBItem;
+    expect(favorMultiplier(s, gift([]), [])).toBe(1);
+    expect(favorMultiplier(s, gift(['a']), [])).toBe(2);
+    expect(favorMultiplier(s, gift(['a', 'u', 'c']), ['c'])).toBe(4);
+    expect(favorMultiplier(s, gift(['a', 'b', 'u', 'c']), ['c'])).toBe(4);
+  });
+
+  it('getFavorItems · getFavorChoiceBoxes: Favor 만, 내용물이 전부 Favor 인 택1 상자만', () => {
+    const items = {
+      '5000': { Id: 5000, Category: 'Favor' },
+      '5001': { Id: 5001, Category: 'Favor' },
+      '10': { Id: 10, Category: 'Material' },
+      '100008': { Id: 100008, Category: 'Consumable', ConsumeType: 'Choice', Items: [{ Type: 'Item', Id: 5000 }, { Type: 'Item', Id: 5001 }] },
+      '100009': { Id: 100009, Category: 'Consumable', ConsumeType: 'Choice', Items: [{ Type: 'Item', Id: 5000 }, { Type: 'Item', Id: 10 }] },
+      '100010': { Id: 100010, Category: 'Consumable', ConsumeType: 'Random', Items: [{ Type: 'Item', Id: 5000 }] },
+    } as unknown as Record<string, SchaleDBItem>;
+    expect(getFavorItems(items).map((i) => i.Id)).toEqual([5000, 5001]);
+    expect(getFavorChoiceBoxes(items).map((i) => i.Id)).toEqual([100008]);
+  });
+});
 
 describe('랭크 · 진행 EXP', () => {
   it('clampRank: 1 ~ 100, 소수 버림', () => {

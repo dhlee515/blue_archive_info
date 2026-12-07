@@ -3,7 +3,7 @@
 import {
   CUMULATIVE_STUDENT_CREDIT,
   CUMULATIVE_STUDENT_EXP,
-} from '../tables/studentExp';
+} from './tables/studentExp';
 
 /**
  * 학생 레벨 `current` → `target` 까지 필요한 누적 EXP + 크레딧.

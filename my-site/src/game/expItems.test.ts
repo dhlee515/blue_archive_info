@@ -3,10 +3,9 @@ import {
   aggregateStudentExp,
   aggregateWeaponExp,
   breakdownStudentExp,
-  enrichInventoryWithSyntheticTotals,
   getBonusSeriesIdsFor,
   WEAPON_PART_SERIES,
-} from './expConversion';
+} from './expItems';
 
 // 활동 보고서 EXP: 초급 50 · 일반 500 · 상급 2,000 · 최상급 10,000 (report:10~13)
 
@@ -20,12 +19,6 @@ describe('EXP 합계', () => {
     expect(aggregateWeaponExp({ [part.key]: 3, 'estone:1': 100 })).toBe(part.exp * 3);
   });
 
-  it('합계 키를 채운 새 인벤토리 — 원본은 그대로, 예전 합계 값은 더해서 보존', () => {
-    const inv = { 'report:11': 2, student_exp: 7 };
-    const out = enrichInventoryWithSyntheticTotals(inv);
-    expect(out).toEqual({ 'report:11': 2, student_exp: 7 + 1_000, weapon_exp: 0 });
-    expect(inv).toEqual({ 'report:11': 2, student_exp: 7 });
-  });
 });
 
 describe('breakdownStudentExp', () => {

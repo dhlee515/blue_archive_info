@@ -1,5 +1,5 @@
 import type { LevelRange } from '@/types/planner';
-import { STUDENT_MAX_LEVEL } from '../utils/tables/studentExp';
+import { STUDENT_MAX_LEVEL } from '@/game/tables/studentExp';
 import NumberInput from '@/components/form/NumberInput';
 
 interface Props {

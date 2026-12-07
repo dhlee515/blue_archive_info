@@ -16,8 +16,8 @@ import type {
 import {
   CUMULATIVE_WEAPON_CREDIT,
   CUMULATIVE_WEAPON_EXP,
-} from '../tables/weaponLevel';
-import { CUMULATIVE_ELEPH, WEAPON_STAR_MAX } from '../tables/weaponStar';
+} from '@/game/tables/weaponLevel';
+import { CUMULATIVE_ELEPH, WEAPON_STAR_MAX } from '@/game/tables/weaponStar';
 import { addTo, type EquipmentMap } from './_shared';
 
 /**

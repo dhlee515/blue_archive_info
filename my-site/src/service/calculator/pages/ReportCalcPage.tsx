@@ -3,9 +3,9 @@ import {
   STUDENT_REPORTS,
   aggregateStudentExp,
   breakdownStudentExp,
-} from '@/service/planner/utils/expConversion';
-import { calculateLevelCost } from '@/service/planner/utils/cultivationCalculator/levelCost';
-import { STUDENT_MAX_LEVEL } from '@/service/planner/utils/tables/studentExp';
+} from '@/game/expItems';
+import { calculateLevelCost } from '@/game/level';
+import { STUDENT_MAX_LEVEL } from '@/game/tables/studentExp';
 import { maxLevelFromExp } from '../utils/reportCalc';
 import { itemIconUrl } from '@/lib/schaledbImage';
 import NumberInput from '@/components/form/NumberInput';

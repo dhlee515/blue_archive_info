@@ -1,6 +1,6 @@
 import type { WeaponStarRange } from '@/types/planner';
-import { WEAPON_STARS } from '../utils/tables/weaponStar';
-import { getWeaponMaxLevelForStar } from '../utils/tables/weaponLevel';
+import { WEAPON_STARS } from '@/game/tables/weaponStar';
+import { getWeaponMaxLevelForStar } from '@/game/tables/weaponLevel';
 
 interface Props {
   value: WeaponStarRange;

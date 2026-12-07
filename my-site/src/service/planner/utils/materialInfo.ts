@@ -7,7 +7,7 @@
 
 import type { SchaleDBEquipment, SchaleDBItem } from '@/types/schaledb';
 import { itemIconUrl, equipmentImageUrl } from '@/lib/schaledbImage';
-import { EXP_ITEM_LOOKUP } from './expConversion';
+import { EXP_ITEM_LOOKUP } from '@/game/expItems';
 
 export interface MaterialInfo {
   key: string;

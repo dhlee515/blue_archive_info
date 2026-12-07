@@ -13,7 +13,7 @@ import {
   WB_DELTA,
   WB_ITEM_ID,
   type PotentialStatKey,
-} from '../tables/potentialLevel';
+} from '@/game/tables/potentialLevel';
 import { addTo, mergeInto } from './_shared';
 
 /**
