@@ -6,7 +6,7 @@ import type { UserProfile } from '@/types/auth';
 import { MeetupRepository } from '@/repositories/meetupRepository';
 import { useAuthStore, useCanEdit, useIsAdmin } from '@/stores/authStore';
 import { newId } from '@/utils/id';
-import MemberPickerModal from '@/service/meetup/components/MemberPickerModal';
+import MemberPickerModal from '../components/MemberPickerModal';
 import {
   computeSettlement,
   emptyLedgerData,
@@ -14,7 +14,7 @@ import {
   normalizePeriod,
   periodError,
   summaryText,
-} from '@/service/meetup/utils/meetupSettlement';
+} from '../utils/meetupSettlement';
 
 function ledgerSubtitle(ledger: MeetupLedger): string {
   const { summary } = computeSettlement(ledger.data);

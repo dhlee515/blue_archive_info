@@ -29,17 +29,17 @@ import NotFoundPage from '@/components/errors/NotFoundPage';
 const CraftingCalcPage = lazy(() => import('@/service/calculator/pages/CraftingCalcPage'));
 const GuideFormPage = lazy(() => import('@/service/guide/pages/GuideFormPage'));
 const SecretNoteViewPage = lazy(() => import('@/service/secretNote/pages/SecretNoteViewPage'));
-const SecretNoteManagePage = lazy(() => import('@/service/admin/pages/SecretNoteManagePage'));
-const SecretNoteFormPage = lazy(() => import('@/service/admin/pages/SecretNoteFormPage'));
-const DeletedNotesPage = lazy(() => import('@/service/admin/pages/DeletedNotesPage'));
+const SecretNoteManagePage = lazy(() => import('@/service/secretNote/pages/SecretNoteManagePage'));
+const SecretNoteFormPage = lazy(() => import('@/service/secretNote/pages/SecretNoteFormPage'));
+const DeletedNotesPage = lazy(() => import('@/service/secretNote/pages/DeletedNotesPage'));
 const UserManagePage = lazy(() => import('@/service/admin/pages/UserManagePage'));
-const CategoryManagePage = lazy(() => import('@/service/admin/pages/CategoryManagePage'));
-const GuideLogPage = lazy(() => import('@/service/admin/pages/GuideLogPage'));
-const DeletedGuidesPage = lazy(() => import('@/service/admin/pages/DeletedGuidesPage'));
-const InternalNoticePage = lazy(() => import('@/service/admin/pages/InternalNoticePage'));
-const InternalCategoryManagePage = lazy(() => import('@/service/admin/pages/InternalCategoryManagePage'));
-const MeetupManagePage = lazy(() => import('@/service/admin/pages/MeetupManagePage'));
-const MeetupLedgerPage = lazy(() => import('@/service/admin/pages/MeetupLedgerPage'));
+const CategoryManagePage = lazy(() => import('@/service/guide/pages/CategoryManagePage'));
+const GuideLogPage = lazy(() => import('@/service/guide/pages/GuideLogPage'));
+const DeletedGuidesPage = lazy(() => import('@/service/guide/pages/DeletedGuidesPage'));
+const InternalNoticePage = lazy(() => import('@/service/guide/pages/InternalNoticePage'));
+const InternalCategoryManagePage = lazy(() => import('@/service/guide/pages/InternalCategoryManagePage'));
+const MeetupManagePage = lazy(() => import('@/service/meetup/pages/MeetupManagePage'));
+const MeetupLedgerPage = lazy(() => import('@/service/meetup/pages/MeetupLedgerPage'));
 const MeetupSettlementViewPage = lazy(() => import('@/service/meetup/pages/MeetupSettlementViewPage'));
 
 // OCR 라벨링 · 진단 도구 — 개발 서버에서만 (저장이 vite.config.ts 의 dev 전용 미들웨어). 운영 빌드에서는

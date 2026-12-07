@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router';
 import type { NoteType, SecretNoteFormData } from '@/types/secretNote';
 import { SecretNoteRepository } from '@/repositories/secretNoteRepository';
 import { useAuthStore } from '@/stores/authStore';
-import { getPlugin, ALL_PLUGINS } from '@/service/secretNote/plugins/registry';
+import { getPlugin, ALL_PLUGINS } from '../plugins/registry';
 import { AppError } from '@/utils/AppError';
 
 export default function SecretNoteFormPage() {

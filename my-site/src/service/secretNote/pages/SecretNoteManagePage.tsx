@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router';
 import type { SecretNote } from '@/types/secretNote';
 import { SecretNoteRepository } from '@/repositories/secretNoteRepository';
-import { TypeBadge } from '@/service/secretNote/plugins/TypeBadge';
+import { TypeBadge } from '../plugins/TypeBadge';
 import { AppError } from '@/utils/AppError';
 
 export default function SecretNoteManagePage() {

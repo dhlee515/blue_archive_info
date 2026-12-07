@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router';
 import type { SecretNote } from '@/types/secretNote';
 import { SecretNoteRepository } from '@/repositories/secretNoteRepository';
-import { getPlugin } from '@/service/secretNote/plugins/registry';
+import { getPlugin } from '../plugins/registry';
 
 export default function SecretNoteViewPage() {
   const { slug } = useParams<{ slug: string }>();

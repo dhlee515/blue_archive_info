@@ -31,9 +31,9 @@ import {
   transferTitle,
   validateLedger,
   won,
-} from '@/service/meetup/utils/meetupSettlement';
-import { BalanceList, SectionCard, SummaryGrid, TransferList } from '@/service/meetup/components/SettlementSections';
-import MemberPickerModal from '@/service/meetup/components/MemberPickerModal';
+} from '../utils/meetupSettlement';
+import { BalanceList, SectionCard, SummaryGrid, TransferList } from '../components/SettlementSections';
+import MemberPickerModal from '../components/MemberPickerModal';
 import type { UserProfile } from '@/types/auth';
 
 const inputCls =
