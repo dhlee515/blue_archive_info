@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Info, X } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
-import { getLocalCounts, type SyncCounts } from '@/lib/sync';
+import { getLocalCounts, type SyncCounts } from '@/service/planner/utils/plannerSync';
 import SyncDialog from '@/service/planner/components/SyncDialog';
 import { usePlannerReloadKey } from '@/service/planner/utils/plannerEvents';
 

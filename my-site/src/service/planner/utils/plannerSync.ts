@@ -1,4 +1,4 @@
-// 로컬 ↔ 클라우드 명시적 동기화 유틸.
+// 플래너 로컬 ↔ 클라우드 명시적 동기화 (SyncDialog · LoginDataBanner). 예전 위치 lib/sync.ts — 플래너 전용이라 이동.
 // 자동 머지 안 함 — last-write-wins 로 사용자가 어느 쪽이 권위적인지 직접 선택.
 
 import { LocalPlannerRepository } from '@/repositories/localPlannerRepository';

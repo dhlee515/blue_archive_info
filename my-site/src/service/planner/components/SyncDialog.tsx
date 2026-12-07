@@ -8,7 +8,7 @@ import {
   getLocalCounts,
   getCloudCounts,
   type SyncCounts,
-} from '@/lib/sync';
+} from '../utils/plannerSync';
 import { useAuthStore } from '@/stores/authStore';
 import { notifyPlannerReplaced } from '../utils/plannerEvents';
 
