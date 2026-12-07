@@ -1,7 +1,7 @@
 # 구조 정리 계획 (2026-12)
 
 > 근거: 2026-12-07 구조 점검 (코드 직접 읽기 + 프로덕션 빌드 · 소스맵 측정)
-> 작성: 2026-12-07 · 상태: **1단계 완료(main 반영 2026-12-07), 2단계 완료(main 반영 2026-12-07 — 테스트 81개 · 사용하지 않는 변수 검사), 3단계 완료(main 반영 2026-12-07), 4단계 완료(main 반영 2026-12-07), 5단계 완료(main 반영 2026-12-07). 2차 점검 6 · 7단계는 §7 — 6단계 진행 중.** 결과 요약은 §3.6 §2 결정은 모두 추천안(2026-12-07 사용자 결정)
+> 작성: 2026-12-07 · 상태: **1단계 완료(main 반영 2026-12-07), 2단계 완료(main 반영 2026-12-07 — 테스트 81개 · 사용하지 않는 변수 검사), 3단계 완료(main 반영 2026-12-07), 4단계 완료(main 반영 2026-12-07), 5단계 완료(main 반영 2026-12-07). 2차 점검 6 · 7단계는 §7 — 6단계 완료(브랜치 `refactor/6-consistency`, main 반영 대기).** 결과 요약은 §3.6 §2 결정은 모두 추천안(2026-12-07 사용자 결정)
 > 이전 리팩토링: [PLAN_refactoring.md](PLAN_refactoring.md) (2026-06 ~ 10, 완료). 그 문서 §5 "적용 안 함" 판단은 이 계획에서도 유지한다
 > **데스크탑 앱 관련 항목은 보류** (2026-12-07 사용자 결정) — Tauri 전용 화면(`UpdateBadge`, `OcrImportDialog`)과 OCR 코드는 손대지 않는다
 
@@ -330,9 +330,20 @@ order by 1;
 | 6-1 | 글 작성 폼 이탈 경고 · S | `GuideFormPage` · `SecretNoteFormPage`에 `useUnsavedChangesGuard`를 건다. 저장 뒤 이동은 `DISCARD_UNSAVED_STATE`로 한다. 규칙 노트의 옛 id 채우기는 `RulesEditor` 마운트 effect에서 rules codec `deserialize`로 옮긴다(열자마자 "변경됨"이 되지 않게) | 있음: 작성 중에 나가려 하면 확인 |
 | 6-2 | 플래너 수동 저장 훅 · S | `useManualSave`(초안 비교 · 저장 상태 · "저장됨" 2초 · 이탈 경고)와 `SaveStatusLabel`을 만든다. `StudentCard` / `InventoryPage`에 따로 있던 두 벌을 없앤다 | 있음: 인벤토리 저장 실패를 알린다(예전에는 조용히 실패) |
 | 6-3 | 플래너 기본값 · 무기 성급 보정 · S | 화면 기본값 `DEFAULT_*`를 `plannerTargets.ts`의 `TARGET_DEFAULTS`로 옮기고, `normalizeTargets`도 같은 값을 쓰게 한다. 성급별 무기 레벨 보정은 `game/tables/weaponLevel.ts`의 `clampWeaponToStar`로 옮기고 테스트를 붙인다 | 없음 |
-| 6-4 | 저장소 쓰기 확인 · S~M | `repositories/writeChecks.ts`를 만든다. `updateWithLock`은 모임 · 비밀 노트의 낙관적 잠금 두 벌을 합친 것이고, `requireChanged`는 0행이면 `NOT_FOUND`를 던진다. 적용 대상: 카테고리 이름 · 순서 · 삭제, 유저 비활성화 · 복원 · 역할 · 닉네임, 모임 장부 삭제 · 복원 | 있음: RLS에 막힌 쓰기가 성공처럼 보이지 않는다 |
+| 6-4 | 저장소 쓰기 확인 · S~M | `repositories/writeChecks.ts`를 만든다. `updateWithLock`은 모임 · 비밀 노트의 낙관적 잠금 두 벌을 합친 것이고, `requireChanged`는 0행이면 `NOT_FOUND`를 던진다. 적용 대상: 카테고리 이름 · 순서 · 삭제, 유저 비활성화 · 복원 · 역할 · 닉네임, 모임 장부 삭제 · 복원. 진행하면서 정보글 삭제 · 복원도 `restUpdateCount`로 바꿨고(0행이면 로그를 남기지 않음), 그 결과 쓰는 곳이 없어진 `restUpdate`(`return=minimal`)는 지웠다 | 있음: RLS에 막힌 쓰기가 성공처럼 보이지 않는다 |
 
-6-4 확인: `.select('id')`를 붙이면 바뀐 행이 SELECT 정책을 통과해야 한다. 그렇지 않으면 Postgres가 오류를 낸다. `rls_hardening`의 SELECT 정책을 대상별로 확인했다. profiles와 categories는 모두에게, internal_categories는 editor 이상에게, meetup_ledgers는 admin에게 열려 있다. 해당 쓰기는 모두 admin(닉네임은 본인)이 하므로 문제없다.
+6-4 확인: `.select('id')`를 붙이면 바뀐 행이 SELECT 정책을 통과해야 한다. 그렇지 않으면 Postgres가 오류를 낸다. `rls_hardening`의 SELECT 정책을 대상별로 확인했다.
+- profiles와 categories는 모두에게, internal_categories는 editor 이상에게, meetup_ledgers는 admin에게 열려 있다. 해당 쓰기는 모두 admin(닉네임은 본인)이 하므로 문제없다.
+- guides는 삭제된 글도 editor 이상에게 열려 있고, 삭제 · 복원은 editor 이상이 한다.
+
+**6단계 결과 (2026-12-07)**
+- 테스트가 104개에서 116개로 늘었다: 규칙 노트 id 채우기, 성급별 무기 레벨 범위 · 보정, 화면 기본값, 쓰기 확인(`lib/supabase` mock).
+- 잠금 갱신과 성급 보정은 일부러 버그를 넣어 테스트가 잡는지 확인했다.
+- 메인 번들은 852KB로 변화가 없다.
+- 화면에서 할 일이 늘어난 곳은 다음과 같다.
+  - 정보글 · 비밀 노트 작성 중 이동 확인
+  - 인벤토리 저장 실패 알림
+  - 막힌 쓰기를 실패로 표시
 
 **뺀 것 — 상세 페이지 공용 데이터 로딩 훅.** id 파라미터 페이지가 응답 순서를 확인하지 않는다는 점은 사실이다. 하지만 같은 라우트 안에서 id만 바뀌는 이동이 앱에 없어서(상세로 가는 링크는 모두 목록에서 나온다) 실제 문제는 생기지 않는다. §4의 "범용 데이터 로딩 훅" 판단과도 같다.
 
