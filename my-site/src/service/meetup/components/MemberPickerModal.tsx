@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check } from 'lucide-react';
+import Modal from '@/components/ui/Modal';
 import type { UserProfile } from '@/types/auth';
 import { AuthRepository } from '@/repositories/authRepository';
 
@@ -71,115 +72,99 @@ export default function MemberPickerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
-      <div
-        className="bg-white dark:bg-slate-800 rounded-xl shadow-xl w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-slate-700">
-          <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">{title}</h2>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700"
-            aria-label="닫기"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        <div className="p-4 border-b border-gray-200 dark:border-slate-700">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="닉네임으로 검색..."
-            className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-teal-500 focus:outline-none bg-white dark:bg-slate-700 dark:text-slate-100"
-            autoFocus
-          />
-          <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">
-            {treasurers
-              ? '총무는 이 모임의 장부를 편집할 수 있습니다 (여러 명 가능). 승인 대기 계정은 고를 수 없습니다.'
-              : '사이트에 가입한 회원만 추가할 수 있습니다. 목록에 없으면 먼저 가입을 안내하세요.'}
+    <Modal title={title} onClose={onClose} panelClassName="max-w-lg max-h-[80vh]">
+      <div className="p-4 border-b border-gray-200 dark:border-slate-700">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="닉네임으로 검색..."
+          className="w-full p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-teal-500 focus:outline-none bg-white dark:bg-slate-700 dark:text-slate-100"
+          autoFocus
+        />
+        <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">
+          {treasurers
+            ? '총무는 이 모임의 장부를 편집할 수 있습니다 (여러 명 가능). 승인 대기 계정은 고를 수 없습니다.'
+            : '사이트에 가입한 회원만 추가할 수 있습니다. 목록에 없으면 먼저 가입을 안내하세요.'}
+        </p>
+        {treasurers && unavailable.length > 0 && (
+          <p className="mt-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-md px-2 py-1.5">
+            기존 총무 {unavailable.map((id) => nameOf?.(id) ?? '(알 수 없음)').join(', ')} — 비활성화되었거나 승인 대기라
+            목록에 없습니다. 지정하면 총무에서 빠집니다.
           </p>
-          {treasurers && unavailable.length > 0 && (
-            <p className="mt-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-md px-2 py-1.5">
-              기존 총무 {unavailable.map((id) => nameOf?.(id) ?? '(알 수 없음)').join(', ')} — 비활성화되었거나 승인 대기라
-              목록에 없습니다. 지정하면 총무에서 빠집니다.
-            </p>
-          )}
-        </div>
+        )}
+      </div>
 
-        <div className="flex-1 overflow-y-auto p-2">
-          {loadError ? (
-            <p className="text-center text-sm text-red-600 dark:text-red-400 py-8">회원 목록을 불러오지 못했습니다.</p>
-          ) : members === null ? (
-            <p className="text-center text-sm text-gray-400 dark:text-slate-400 py-8">데이터를 불러오는 중...</p>
-          ) : filtered.length === 0 ? (
-            <p className="text-center text-sm text-gray-400 dark:text-slate-500 py-8">검색 결과가 없습니다.</p>
-          ) : (
-            <ul className="flex flex-col">
-              {filtered.map((m) => {
-                const added = addedUserIds.has(m.id);
-                const on = selected.includes(m.id);
-                return (
-                  <li key={m.id}>
-                    <button
-                      type="button"
-                      disabled={added}
-                      onClick={() => toggle(m.id)}
-                      aria-pressed={on}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
-                        added
-                          ? 'opacity-40 cursor-not-allowed'
-                          : on
-                            ? 'bg-teal-50 dark:bg-teal-900/30'
-                            : 'hover:bg-gray-50 dark:hover:bg-slate-700'
+      <div className="flex-1 overflow-y-auto p-2">
+        {loadError ? (
+          <p className="text-center text-sm text-red-600 dark:text-red-400 py-8">회원 목록을 불러오지 못했습니다.</p>
+        ) : members === null ? (
+          <p className="text-center text-sm text-gray-400 dark:text-slate-400 py-8">데이터를 불러오는 중...</p>
+        ) : filtered.length === 0 ? (
+          <p className="text-center text-sm text-gray-400 dark:text-slate-500 py-8">검색 결과가 없습니다.</p>
+        ) : (
+          <ul className="flex flex-col">
+            {filtered.map((m) => {
+              const added = addedUserIds.has(m.id);
+              const on = selected.includes(m.id);
+              return (
+                <li key={m.id}>
+                  <button
+                    type="button"
+                    disabled={added}
+                    onClick={() => toggle(m.id)}
+                    aria-pressed={on}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
+                      added
+                        ? 'opacity-40 cursor-not-allowed'
+                        : on
+                          ? 'bg-teal-50 dark:bg-teal-900/30'
+                          : 'hover:bg-gray-50 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`w-5 h-5 shrink-0 rounded border flex items-center justify-center ${
+                        on || added
+                          ? 'bg-teal-600 border-teal-600 text-white'
+                          : 'border-gray-300 dark:border-slate-500'
                       }`}
                     >
-                      <span
-                        className={`w-5 h-5 shrink-0 rounded border flex items-center justify-center ${
-                          on || added
-                            ? 'bg-teal-600 border-teal-600 text-white'
-                            : 'border-gray-300 dark:border-slate-500'
-                        }`}
-                      >
-                        {(on || added) && <Check size={14} />}
+                      {(on || added) && <Check size={14} />}
+                    </span>
+                    <span className="flex-1 min-w-0 truncate text-sm text-gray-800 dark:text-slate-100">{m.nickname}</span>
+                    {/* 닉네임이 겹치는 회원 구분용 */}
+                    <span className="text-[11px] text-gray-400 dark:text-slate-500 tabular-nums shrink-0">
+                      가입 {new Date(m.createdAt).toLocaleDateString('ko-KR')}
+                    </span>
+                    {m.role === 'pending' && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 shrink-0">
+                        대기
                       </span>
-                      <span className="flex-1 min-w-0 truncate text-sm text-gray-800 dark:text-slate-100">{m.nickname}</span>
-                      {/* 닉네임이 겹치는 회원 구분용 */}
-                      <span className="text-[11px] text-gray-400 dark:text-slate-500 tabular-nums shrink-0">
-                        가입 {new Date(m.createdAt).toLocaleDateString('ko-KR')}
-                      </span>
-                      {m.role === 'pending' && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 shrink-0">
-                          대기
-                        </span>
-                      )}
-                      {added && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-600 text-white shrink-0">추가됨</span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between gap-2 p-4 border-t border-gray-200 dark:border-slate-700">
-          <span className="text-sm text-gray-500 dark:text-slate-400">
-            {picked.length}명 선택
-          </span>
-          <button
-            type="button"
-            onClick={handleAdd}
-            disabled={picked.length === 0}
-            className="bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold py-2 px-4 rounded-lg transition-colors text-sm"
-          >
-            {treasurers ? `${picked.length}명 지정` : picked.length > 0 ? `${picked.length}명 추가` : '추가'}
-          </button>
-        </div>
+                    )}
+                    {added && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-600 text-white shrink-0">추가됨</span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
-    </div>
+
+      <div className="flex items-center justify-between gap-2 p-4 border-t border-gray-200 dark:border-slate-700">
+        <span className="text-sm text-gray-500 dark:text-slate-400">
+          {picked.length}명 선택
+        </span>
+        <button
+          type="button"
+          onClick={handleAdd}
+          disabled={picked.length === 0}
+          className="bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold py-2 px-4 rounded-lg transition-colors text-sm"
+        >
+          {treasurers ? `${picked.length}명 지정` : picked.length > 0 ? `${picked.length}명 추가` : '추가'}
+        </button>
+      </div>
+    </Modal>
   );
 }
