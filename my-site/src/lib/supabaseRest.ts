@@ -1,7 +1,7 @@
 // Supabase REST 직접 호출 — supabase-js SDK 를 우회하는 쓰기 요청용.
 //
 // 배경 (af8ff4f): onAuthStateChange 콜백 안에서 SDK 를 호출하면 supabase-js 내부 auth lock 이
-// 걸려 이후 SDK 쿼리가 응답 없이 대기하는 문제가 있었음. 가이드 insert/update 와 계정 정보 변경은
+// 걸려 이후 SDK 쿼리가 응답 없이 대기하는 문제가 있었음. 가이드 insert/update/삭제/복원과 계정 정보 변경은
 // fetch 로 직접 보내 이 경로를 피한다. SDK 로 되돌리지 말 것.
 
 import { supabase } from '@/lib/supabase';
@@ -43,24 +43,11 @@ export async function restInsert(table: string, body: Record<string, unknown>, f
   );
 }
 
-/** PostgREST update. `filter` 는 쿼리스트링 (예: `id=eq.123`). */
-export async function restUpdate(
-  table: string,
-  body: Record<string, unknown>,
-  filter: string,
-  failMessage: string,
-): Promise<void> {
-  const token = (await getSessionToken()) ?? SUPABASE_KEY;
-  await send(
-    `${SUPABASE_URL}/rest/v1/${table}?${filter}`,
-    { method: 'PATCH', headers: headers(token, { 'Prefer': 'return=minimal' }), body: JSON.stringify(body) },
-    failMessage,
-  );
-}
-
 /**
- * restUpdate 와 같지만 실제로 바뀐 행 수를 돌려준다 (`return=representation` + `select=id`).
- * RLS 에 막힌 수정은 오류 없이 0행이 되므로, 수정 성공을 전제로 다음 작업(예: 옛 파일 삭제)을 할 때 쓴다.
+ * PostgREST update — 실제로 바뀐 행 수를 돌려준다 (`return=representation` + `select=id`). `filter` 는 쿼리스트링 (예: `id=eq.123`).
+ * RLS 에 막힌 수정은 오류 없이 0행이 되므로 호출한 쪽이 0 을 실패로 처리한다.
+ * (바뀐 행 수를 모르는 `return=minimal` 판 restUpdate 는 2026-12-07 마지막 사용처를 바꾸며 지웠다)
+ * ⚠ 바뀐 행이 그 사용자의 SELECT 정책을 통과해야 한다 — repositories/writeChecks.ts 머리말 참고.
  */
 export async function restUpdateCount(
   table: string,

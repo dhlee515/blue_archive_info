@@ -2,7 +2,7 @@ import type { Guide, GuideFormData, GuideLog, GuideLogAction } from '@/types/gui
 import { supabase } from '@/lib/supabase';
 import { AppError } from '@/utils/AppError';
 import { encodeContent, decodeContent } from '@/utils/contentCodec';
-import { restInsert, restUpdate, restUpdateCount } from '@/lib/supabaseRest';
+import { restInsert, restUpdateCount } from '@/lib/supabaseRest';
 import { ImageRepository } from '@/repositories/imageRepository';
 
 export class GuideRepository {
@@ -147,9 +147,11 @@ export class GuideRepository {
 
   /**
    * 가이드를 삭제합니다. (soft delete)
+   * 바뀐 행이 없으면 (이미 없거나 RLS 로 막힘) NOT_FOUND — 로그도 남기지 않는다.
    */
   static async deleteGuide(id: string, userId: string): Promise<void> {
-    await restUpdate('guides', { deleted_at: new Date().toISOString() }, `id=eq.${id}`, '가이드 삭제에 실패했습니다.');
+    const changed = await restUpdateCount('guides', { deleted_at: new Date().toISOString() }, `id=eq.${id}`, '가이드 삭제에 실패했습니다.');
+    if (changed === 0) throw new AppError('글을 찾을 수 없습니다. 이미 없거나 권한이 없습니다.', 'NOT_FOUND');
     await GuideRepository.insertLog(id, userId, 'delete');
   }
 
@@ -182,9 +184,11 @@ export class GuideRepository {
 
   /**
    * 삭제된 글을 복원합니다. (관리자용)
+   * 바뀐 행이 없으면 (이미 없거나 RLS 로 막힘) NOT_FOUND — 로그도 남기지 않는다.
    */
   static async restoreGuide(id: string, userId: string): Promise<void> {
-    await restUpdate('guides', { deleted_at: null }, `id=eq.${id}`, '가이드 복원에 실패했습니다.');
+    const changed = await restUpdateCount('guides', { deleted_at: null }, `id=eq.${id}`, '가이드 복원에 실패했습니다.');
+    if (changed === 0) throw new AppError('글을 찾을 수 없습니다. 이미 없거나 권한이 없습니다.', 'NOT_FOUND');
     await GuideRepository.insertLog(id, userId, 'restore');
   }
 

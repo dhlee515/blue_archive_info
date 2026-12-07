@@ -1,6 +1,7 @@
 import type { Category } from '@/types/guide';
 import { supabase } from '@/lib/supabase';
 import { AppError } from '@/utils/AppError';
+import { requireChanged } from './writeChecks';
 
 /** 카테고리 테이블 — 정보글(`categories`)과 내부 공지(`internal_categories`)는 모양이 같고 RLS 만 다르다 */
 export type CategoryTable = 'categories' | 'internal_categories';
@@ -54,28 +55,32 @@ export function createCategoryRepository(table: CategoryTable) {
 
     /** 카테고리 이름 수정 */
     async updateName(id: string, name: string): Promise<void> {
-      const { error } = await supabase.from(table).update({ name }).eq('id', id);
+      const { data, error } = await supabase.from(table).update({ name }).eq('id', id).select('id');
 
       if (error) throw new AppError('카테고리 이름 변경에 실패했습니다.', 'API_ERROR', error);
+      requireChanged(data, '카테고리를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.');
     },
 
     /** 순서 일괄 변경 — 목록 순서대로 sort_order = 0, 1, 2 … */
     async reorder(orderedIds: string[]): Promise<void> {
       for (let i = 0; i < orderedIds.length; i++) {
-        const { error } = await supabase.from(table).update({ sort_order: i }).eq('id', orderedIds[i]);
+        const { data, error } = await supabase.from(table).update({ sort_order: i }).eq('id', orderedIds[i]).select('id');
 
         if (error) throw new AppError('카테고리 순서 변경에 실패했습니다.', 'API_ERROR', error);
+        requireChanged(data, '카테고리를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.');
       }
     },
 
     /** 카테고리 삭제 (soft delete — 그 카테고리의 글은 '전체' 에만 보인다) */
     async deleteCategory(id: string): Promise<void> {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from(table)
         .update({ deleted_at: new Date().toISOString() })
-        .eq('id', id);
+        .eq('id', id)
+        .select('id');
 
       if (error) throw new AppError('카테고리 삭제에 실패했습니다.', 'API_ERROR', error);
+      requireChanged(data, '카테고리를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.');
     },
   };
 }

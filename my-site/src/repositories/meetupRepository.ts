@@ -7,6 +7,7 @@ import type {
 } from '@/types/meetup';
 import { supabase } from '@/lib/supabase';
 import { AppError } from '@/utils/AppError';
+import { requireChanged, updateWithLock } from './writeChecks';
 import {
   buildPublicSnapshot,
   computeSettlement,
@@ -30,10 +31,10 @@ export interface MeetupLedgerUpdate {
 /**
  * 오프라인 모임 회계 장부 (admin 전용, RLS) + 슬러그 공개 결산 (RPC).
  *
- * 수정 계열은 `updated_at` 낙관적 잠금 — 불러온 시점의 값이 바뀌었으면 CONFLICT.
+ * 수정 계열은 `updated_at` 낙관적 잠금 — 불러온 시점의 값이 바뀌었으면 CONFLICT (writeChecks.updateWithLock).
+ * 삭제 · 복원은 잠금 없이, 바뀐 행이 없으면 NOT_FOUND (writeChecks.requireChanged).
  * SDK 사용은 비밀 노트 · 플래너와 같은 선택 (af8ff4f auth lock 교착 위험을 같은 수준으로 짐).
- * raw REST 로 전환할 경우 lib/supabaseRest.ts 의 restUpdate 는 return=minimal 이라
- * 갱신 행 수를 알 수 없으므로 return=representation 변형이 필요하다.
+ * raw REST 로 전환할 경우 lib/supabaseRest.ts 의 restUpdateCount 로 바뀐 행 수를 확인한다.
  */
 export class MeetupRepository {
   /** 공개 결산 조회 (anon 허용, RPC 경유). 없음 / 비공개 / 삭제 → null */
@@ -211,58 +212,47 @@ export class MeetupRepository {
 
   /** soft delete — 공개 링크도 함께 막힘 (RPC 가 삭제 장부 제외) */
   static async deleteLedger(id: string): Promise<void> {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from(TABLE)
       .update({ deleted_at: new Date().toISOString() })
-      .eq('id', id);
+      .eq('id', id)
+      .select('id');
 
     if (error) throw new AppError('모임 장부 삭제에 실패했습니다.', 'API_ERROR', error);
+    requireChanged(data, '모임 장부를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.');
   }
 
   static async restoreLedger(id: string): Promise<void> {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from(TABLE)
       .update({ deleted_at: null })
-      .eq('id', id);
+      .eq('id', id)
+      .select('id');
 
     if (error) throw new AppError('모임 장부 복원에 실패했습니다.', 'API_ERROR', error);
+    requireChanged(data, '모임 장부를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.');
   }
 
-  /**
-   * `updated_at` 이 불러온 값과 같을 때만 갱신.
-   * 0행이면 원인 구분: 행이 있음 → 다른 관리자가 먼저 수정 (CONFLICT) / 없음 · 삭제 · 권한 없음 → NOT_FOUND
-   * (RLS 는 거부된 행을 오류 없이 0행으로 처리한다)
-   */
-  private static async lockedUpdate(
+  /** `updated_at` 이 불러온 값과 같을 때만 갱신 — 0 행이면 CONFLICT / NOT_FOUND (writeChecks.updateWithLock) */
+  private static lockedUpdate(
     id: string,
     patch: Record<string, unknown>,
     loadedUpdatedAt: string,
     columns: string,
     failMessage: string,
   ): Promise<Record<string, unknown>> {
-    const { data, error } = await supabase
-      .from(TABLE)
-      .update(patch)
-      .eq('id', id)
-      .eq('updated_at', loadedUpdatedAt)
-      .select(columns);
-
-    if (error) throw new AppError(failMessage, 'API_ERROR', error);
-    const row = (data as unknown as Record<string, unknown>[] | null)?.[0];
-    if (row) return row;
-
-    const { data: current, error: checkError } = await supabase
-      .from(TABLE)
-      .select('id')
-      .eq('id', id)
-      .is('deleted_at', null)
-      .maybeSingle();
-
-    if (checkError) throw new AppError(failMessage, 'API_ERROR', checkError);
-    if (current) {
-      throw new AppError('다른 관리자가 먼저 수정했습니다. 새로고침 후 다시 시도하세요.', 'CONFLICT');
-    }
-    throw new AppError('장부를 찾을 수 없습니다. 삭제되었거나 권한이 없습니다.', 'NOT_FOUND');
+    return updateWithLock({
+      table: TABLE,
+      id,
+      patch,
+      loadedUpdatedAt,
+      columns,
+      messages: {
+        fail: failMessage,
+        conflict: '다른 관리자가 먼저 수정했습니다. 새로고침 후 다시 시도하세요.',
+        notFound: '장부를 찾을 수 없습니다. 삭제되었거나 권한이 없습니다.',
+      },
+    });
   }
 
   private static toLedger(row: Record<string, unknown>): MeetupLedger {

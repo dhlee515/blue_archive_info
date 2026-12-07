@@ -1,6 +1,7 @@
 import type { NoteType, SecretNote, SecretNoteFormData } from '@/types/secretNote';
 import { supabase } from '@/lib/supabase';
 import { AppError } from '@/utils/AppError';
+import { requireChanged, updateWithLock } from './writeChecks';
 import { encodeContent, decodeContent } from '@/utils/contentCodec';
 // codec 만 (React · 편집기 없음) — 화면 레지스트리를 import 하면 데이터 계층이 Tiptap 까지 끌고 왔다
 import { getCodec } from '@/service/secretNote/plugins/codecs';
@@ -134,33 +135,20 @@ export class SecretNoteRepository {
     const slug = SecretNoteRepository.checkedSlug(formData.customSlug);
     if (slug) updateData.slug = slug;
 
-    const { data, error } = await supabase
-      .from('secret_notes')
-      .update(updateData)
-      .eq('id', id)
-      .eq('updated_at', loadedUpdatedAt)
-      .select();
-
-    if (error) throw SecretNoteRepository.writeError(error, '비밀 노트 수정에 실패했습니다.');
-    const row = data?.[0];
-    if (row) return SecretNoteRepository.toNote(row);
-
-    // 0 행 — 다른 사람이 먼저 바꿨는지, 노트가 없어졌는지(삭제 · 권한) 구분
-    const { data: current, error: checkError } = await supabase
-      .from('secret_notes')
-      .select('id')
-      .eq('id', id)
-      .is('deleted_at', null)
-      .maybeSingle();
-
-    if (checkError) throw new AppError('비밀 노트 수정에 실패했습니다.', 'API_ERROR', checkError);
-    if (current) {
-      throw new AppError(
-        '그 사이 이 노트가 다른 곳(다른 사람 · 다른 탭 · 슬러그 재발급)에서 먼저 수정되었습니다. 작성 중인 내용을 따로 복사해 두고 새로고침한 뒤 다시 반영하세요.',
-        'CONFLICT',
-      );
-    }
-    throw new AppError('비밀 노트를 찾을 수 없습니다. 삭제되었거나 권한이 없습니다.', 'NOT_FOUND');
+    const row = await updateWithLock({
+      table: 'secret_notes',
+      id,
+      patch: updateData,
+      loadedUpdatedAt,
+      messages: {
+        fail: '비밀 노트 수정에 실패했습니다.',
+        conflict:
+          '그 사이 이 노트가 다른 곳(다른 사람 · 다른 탭 · 슬러그 재발급)에서 먼저 수정되었습니다. 작성 중인 내용을 따로 복사해 두고 새로고침한 뒤 다시 반영하세요.',
+        notFound: '비밀 노트를 찾을 수 없습니다. 삭제되었거나 권한이 없습니다.',
+      },
+      writeError: (error) => SecretNoteRepository.writeError(error, '비밀 노트 수정에 실패했습니다.'),
+    });
+    return SecretNoteRepository.toNote(row);
   }
 
   /**
@@ -175,9 +163,7 @@ export class SecretNoteRepository {
       .select('id');
 
     if (error) throw new AppError('비밀 노트 삭제에 실패했습니다.', 'API_ERROR', error);
-    if (!data || data.length === 0) {
-      throw new AppError('비밀 노트를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.', 'NOT_FOUND');
-    }
+    requireChanged(data, '비밀 노트를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.');
   }
 
   /**
@@ -207,9 +193,7 @@ export class SecretNoteRepository {
       .select('id');
 
     if (error) throw new AppError('비밀 노트 복원에 실패했습니다.', 'API_ERROR', error);
-    if (!data || data.length === 0) {
-      throw new AppError('비밀 노트를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.', 'NOT_FOUND');
-    }
+    requireChanged(data, '비밀 노트를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.');
   }
 
   /**

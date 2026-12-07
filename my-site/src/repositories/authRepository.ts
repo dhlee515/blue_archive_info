@@ -2,6 +2,7 @@ import type { AuthUser, SessionUser, UserRole, UserProfile } from '@/types/auth'
 import { supabase } from '@/lib/supabase';
 import { updateAuthUser } from '@/lib/supabaseRest';
 import { AppError } from '@/utils/AppError';
+import { requireChanged } from './writeChecks';
 
 export class AuthRepository {
   /**
@@ -72,12 +73,14 @@ export class AuthRepository {
    * 닉네임을 변경합니다.
    */
   static async updateNickname(userId: string, nickname: string): Promise<void> {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
       .update({ nickname })
-      .eq('id', userId);
+      .eq('id', userId)
+      .select('id');
 
     if (error) throw new AppError('닉네임 변경에 실패했습니다.', 'API_ERROR', error);
+    requireChanged(data, '프로필을 찾을 수 없습니다. 다시 로그인한 뒤 시도하세요.');
   }
 
   /**
@@ -91,24 +94,28 @@ export class AuthRepository {
    * 유저를 비활성화합니다. (soft delete, 관리자용)
    */
   static async deactivateUser(userId: string): Promise<void> {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
       .update({ deleted_at: new Date().toISOString() })
-      .eq('id', userId);
+      .eq('id', userId)
+      .select('id');
 
     if (error) throw new AppError('유저 비활성화에 실패했습니다.', 'API_ERROR', error);
+    requireChanged(data, '유저를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.');
   }
 
   /**
    * 비활성화된 유저를 복원합니다. (관리자용)
    */
   static async reactivateUser(userId: string): Promise<void> {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
       .update({ deleted_at: null })
-      .eq('id', userId);
+      .eq('id', userId)
+      .select('id');
 
     if (error) throw new AppError('유저 복원에 실패했습니다.', 'API_ERROR', error);
+    requireChanged(data, '유저를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.');
   }
 
   /**
@@ -136,12 +143,14 @@ export class AuthRepository {
    * 유저의 역할을 변경합니다. (관리자용)
    */
   static async updateUserRole(userId: string, role: UserRole): Promise<void> {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
       .update({ role })
-      .eq('id', userId);
+      .eq('id', userId)
+      .select('id');
 
     if (error) throw new AppError('역할 변경에 실패했습니다.', 'API_ERROR', error);
+    requireChanged(data, '유저를 찾을 수 없습니다. 이미 없거나 권한이 없습니다.');
   }
 
   /**
