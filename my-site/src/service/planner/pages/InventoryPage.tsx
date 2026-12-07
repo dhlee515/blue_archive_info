@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Check, Loader2, Search, X, ScanLine, Save } from 'lucide-react';
-import { useAuthStore } from '@/stores/authStore';
 import { isTauri } from '@/lib/runtime';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import type { InventoryMap } from '@/types/planner';
+import { usePlannerData } from '../hooks/usePlannerData';
 import { buildInventoryCatalog, elephIdsWithHoldings } from '../utils/inventoryCatalog';
 import { getMaterialInfo } from '../utils/materialInfo';
-import { getPlannerRepo } from '../utils/plannerRepoFactory';
-import { usePlannerReloadKey } from '../utils/plannerEvents';
-import { EMPTY_GAME_DATA, loadPlannerGameData } from '../utils/plannerGameData';
 import BackupButtons from '../components/BackupButtons';
 import InventoryItemRow from '../components/InventoryItemRow';
 import OcrImportDialog from '../components/OcrImportDialog';
@@ -17,55 +14,30 @@ import OcrImportDialog from '../components/OcrImportDialog';
 type SaveStatus = 'idle' | 'saving' | 'saved';
 
 export default function InventoryPage() {
-  const user = useAuthStore((s) => s.user);
-  const repo = useMemo(() => getPlannerRepo(user?.id ?? null), [user?.id]);
-  const isGuest = !user;
-  // 동기화로 이 화면의 저장소가 교체되면 다시 불러온다 (저장 안 한 입력은 버림 — 옛 사본으로 덮어쓰지 않게)
-  const reloadKey = usePlannerReloadKey(isGuest ? 'local' : 'cloud');
-
-  const [gameData, setGameData] = useState(EMPTY_GAME_DATA);
-  const { students: studentsData, items: itemsData, equipment: equipmentData } = gameData;
-  const [inventory, setInventory] = useState<InventoryMap>({});
+  /** 마지막으로 저장된(또는 불러온) 보유량 — 미저장 판정 기준 */
+  const savedRef = useRef<InventoryMap>({});
   /**
    * 엘레프 칸을 보여 줄 학생 id — 플래너 학생 + 불러올 때 보유량이 있던 엘레프.
    * 입력 중인 값(inventory)으로 계산하면 0 을 치는 순간 칸이 사라지므로 불러올 때만 정한다.
    */
   const [elephIds, setElephIds] = useState<number[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+
+  // 동기화로 이 화면의 저장소가 교체되면 다시 불러온다 (저장 안 한 입력은 버림 — 옛 사본으로 덮어쓰지 않게)
+  const { repo, isGuest, loading, failed, gameData, inventory, setInventory } = usePlannerData({
+    withFavorTags: false,
+    // 엘레프 칸 목록에만 쓰므로 실패해도 인벤토리는 보여 준다 (보유량 있는 엘레프만 표시)
+    studentsOptional: true,
+    onLoaded: ({ gameData: gd, plannerStudents, inventory: inv }) => {
+      savedRef.current = inv;
+      setElephIds([...plannerStudents.map((p) => p.studentId), ...elephIdsWithHoldings(inv, gd.items)]);
+    },
+  });
+  const { students: studentsData, items: itemsData, equipment: equipmentData } = gameData;
+  const error = failed ? '인벤토리 데이터를 불러오지 못했습니다.' : null;
   const [search, setSearch] = useState('');
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<string>>(new Set());
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [ocrOpen, setOcrOpen] = useState(false);
-
-  const savedRef = useRef<InventoryMap>({});
-
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        const [gd, inv, planner] = await Promise.all([
-          loadPlannerGameData(),
-          repo.getInventory(),
-          // 엘레프 칸 목록에만 쓰므로 실패해도 인벤토리는 보여 준다 (보유량 있는 엘레프만 표시)
-          repo.getStudents().catch(() => []),
-        ]);
-        if (!mounted) return;
-        setGameData(gd);
-        setInventory(inv);
-        savedRef.current = inv;
-        setElephIds([...planner.map((p) => p.studentId), ...elephIdsWithHoldings(inv, gd.items)]);
-      } catch (e) {
-        console.error(e);
-        if (mounted) setError('인벤토리 데이터를 불러오지 못했습니다.');
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, [repo, reloadKey]);
 
   const isDirty = inventory !== savedRef.current;
 

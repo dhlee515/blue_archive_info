@@ -36,6 +36,11 @@ function tracks<K extends string>(v: unknown, keys: readonly K[], def: number): 
 const numArray = (v: unknown): number[] | null =>
   Array.isArray(v) && v.every((x) => num(x) !== null) ? v.map((x) => num(x) as number) : null;
 
+/** 새로 추가한 학생 · 초기화한 학생의 목표 (레벨 1 → 1, 나머지는 화면 기본값). 공유 객체를 고치지 않게 매번 새로 만든다 */
+export function defaultTargets(): PlannerTargets {
+  return { level: { current: 1, target: 1 } };
+}
+
 /**
  * 어떤 값이 와도 PlannerTargets 로 만든다.
  * - level 이 없거나 틀리면 1 → 1

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeTargets } from './plannerTargets';
+import { defaultTargets, normalizeTargets } from './plannerTargets';
+
+describe('defaultTargets', () => {
+  it('레벨 1 → 1 만, 호출마다 새 객체 (한쪽을 고쳐도 다음 학생에 새지 않게)', () => {
+    const a = defaultTargets();
+    expect(a).toEqual({ level: { current: 1, target: 1 } });
+    a.level.target = 90;
+    expect(defaultTargets().level.target).toBe(1);
+    expect(normalizeTargets(defaultTargets())).toEqual(defaultTargets());
+  });
+});
 
 describe('normalizeTargets', () => {
   it('객체가 아니면 레벨 1 → 1 만 있는 목표', () => {

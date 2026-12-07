@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { Plus, Wallet, X } from 'lucide-react';
 import {
@@ -17,69 +17,33 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { useAuthStore } from '@/stores/authStore';
 import { studentIconUrl } from '@/lib/schaledbImage';
-import type { InventoryMap, PlannerStudent, PlannerTargets } from '@/types/planner';
-import { aggregateAllWithBond, computeDeficit } from '../utils/cultivationCalculator';
-import { enrichInventoryWithSyntheticTotals } from '../utils/expConversion';
-import { getPlannerRepo } from '../utils/plannerRepoFactory';
-import { usePlannerReloadKey } from '../utils/plannerEvents';
-import { EMPTY_GAME_DATA, loadCommonFavorTags, loadPlannerGameData } from '../utils/plannerGameData';
+import { usePlannerData, usePlannerDeficit } from '../hooks/usePlannerData';
+import { defaultTargets } from '../utils/plannerTargets';
 import AddStudentModal from '../components/AddStudentModal';
 import BackupButtons from '../components/BackupButtons';
 import DeficitPanel from '../components/DeficitPanel';
 
-const DEFAULT_TARGETS: PlannerTargets = {
-  level: { current: 1, target: 1 },
-};
-
 export default function CultivationPlannerPage() {
-  const user = useAuthStore((s) => s.user);
-  const repo = useMemo(() => getPlannerRepo(user?.id ?? null), [user?.id]);
-  const isGuest = !user;
-  // 동기화로 이 화면의 저장소가 교체되면 다시 불러온다
-  const reloadKey = usePlannerReloadKey(isGuest ? 'local' : 'cloud');
-
-  const [plannerStudents, setPlannerStudents] = useState<PlannerStudent[]>([]);
-  const [gameData, setGameData] = useState(EMPTY_GAME_DATA);
+  const {
+    repo,
+    isGuest,
+    loading,
+    failed,
+    gameData,
+    commonFavorTags,
+    plannerStudents,
+    setPlannerStudents,
+    inventory,
+    setInventory,
+  } = usePlannerData();
   const { students: studentsData, items: itemsData, equipment: equipmentData } = gameData;
-  const [inventory, setInventory] = useState<InventoryMap>({});
-  const [commonFavorTags, setCommonFavorTags] = useState<readonly string[]>([]);
-  const [loading, setLoading] = useState(true);
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        const [gd, favorTags, ps, inv] = await Promise.all([
-          loadPlannerGameData(),
-          loadCommonFavorTags(),
-          repo.getStudents(),
-          repo.getInventory(),
-        ]);
-        if (!mounted) return;
-        setGameData(gd);
-        setCommonFavorTags(favorTags);
-        setPlannerStudents(ps);
-        setInventory(inv);
-      } catch (e) {
-        console.error(e);
-        if (mounted) setError('플래너 데이터를 불러오지 못했습니다.');
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    })();
-
-    return () => {
-      mounted = false;
-    };
-  }, [repo, reloadKey]);
+  const error = failed ? '플래너 데이터를 불러오지 못했습니다.' : null;
 
   const handleAdd = async (studentId: number) => {
     try {
-      const added = await repo.addStudent(studentId, DEFAULT_TARGETS);
+      const added = await repo.addStudent(studentId, defaultTargets());
       setPlannerStudents((prev) => [...prev, added]);
     } catch (e) {
       console.error(e);
@@ -121,23 +85,8 @@ export default function CultivationPlannerPage() {
     }
   };
 
-  // 필요 재료 집계 (인연 권장 포함)
-  const aggregate = useMemo(
-    () => aggregateAllWithBond(
-      plannerStudents,
-      studentsData,
-      equipmentData,
-      itemsData,
-      inventory,
-      commonFavorTags,
-    ),
-    [plannerStudents, studentsData, equipmentData, itemsData, inventory, commonFavorTags],
-  );
-
-  const deficitReport = useMemo(
-    () => computeDeficit(aggregate.required, enrichInventoryWithSyntheticTotals(inventory)),
-    [aggregate.required, inventory],
-  );
+  // 필요 재료 집계 (인연 권장 포함) → 부족분
+  const { aggregate, deficitReport } = usePlannerDeficit(plannerStudents, gameData, inventory, commonFavorTags);
 
   const existingStudentIds = new Set(plannerStudents.map((p) => p.studentId));
 

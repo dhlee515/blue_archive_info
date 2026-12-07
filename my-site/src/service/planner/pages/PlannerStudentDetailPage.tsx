@@ -1,76 +1,53 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router';
 import { ArrowLeft, RotateCcw } from 'lucide-react';
-import { useAuthStore } from '@/stores/authStore';
 import { DISCARD_UNSAVED_STATE } from '@/hooks/useUnsavedChangesGuard';
 import type { SchaleDBStudent } from '@/types/schaledb';
-import type { InventoryMap, PlannerStudent, PlannerTargets } from '@/types/planner';
-import { aggregateAllWithBond, computeDeficit } from '../utils/cultivationCalculator';
-import { enrichInventoryWithSyntheticTotals } from '../utils/expConversion';
-import { getPlannerRepo } from '../utils/plannerRepoFactory';
-import { usePlannerReloadKey } from '../utils/plannerEvents';
-import { EMPTY_GAME_DATA, loadCommonFavorTags, loadPlannerGameData } from '../utils/plannerGameData';
+import type { PlannerTargets } from '@/types/planner';
+import { usePlannerData, usePlannerDeficit } from '../hooks/usePlannerData';
+import { defaultTargets } from '../utils/plannerTargets';
 import StudentCard from '../components/StudentCard';
 import DeficitPanel from '../components/DeficitPanel';
-
-const DEFAULT_TARGETS: PlannerTargets = {
-  level: { current: 1, target: 1 },
-};
 
 export default function PlannerStudentDetailPage() {
   const { plannerStudentId } = useParams<{ plannerStudentId: string }>();
   const navigate = useNavigate();
-  const user = useAuthStore((s) => s.user);
-  const repo = useMemo(() => getPlannerRepo(user?.id ?? null), [user?.id]);
-  // 동기화로 이 화면의 저장소가 교체되면 다시 불러오고 StudentCard 도 새로 마운트한다
-  const reloadKey = usePlannerReloadKey(user ? 'cloud' : 'local');
-
-  const [gameData, setGameData] = useState(EMPTY_GAME_DATA);
+  // 동기화로 이 화면의 저장소가 교체되면 다시 불러오고 StudentCard 도 새로 마운트한다 (reloadKey)
+  const {
+    repo,
+    reloadKey,
+    loading,
+    failed,
+    gameData,
+    commonFavorTags,
+    plannerStudents,
+    setPlannerStudents,
+    inventory,
+  } = usePlannerData();
   const { students: studentsData, items: itemsData, equipment: equipmentData } = gameData;
-  const [inventory, setInventory] = useState<InventoryMap>({});
-  const [commonFavorTags, setCommonFavorTags] = useState<readonly string[]>([]);
-  const [plannerStudent, setPlannerStudent] = useState<PlannerStudent | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const plannerStudent = useMemo(
+    () => plannerStudents.find((p) => p.id === plannerStudentId) ?? null,
+    [plannerStudents, plannerStudentId],
+  );
+  const error = failed
+    ? '데이터를 불러오지 못했습니다.'
+    : !plannerStudent ? '해당 학생을 플래너에서 찾을 수 없습니다.' : null;
   // 초기화 시 StudentCard 내부 state(useState 초기값) 를 새로 마운트해 갱신.
   const [resetKey, setResetKey] = useState(0);
 
-  useEffect(() => {
-    if (!plannerStudentId) return;
-    let mounted = true;
-    (async () => {
-      try {
-        const [gd, favorTags, list, inv] = await Promise.all([
-          loadPlannerGameData(),
-          loadCommonFavorTags(),
-          repo.getStudents(),
-          repo.getInventory(),
-        ]);
-        if (!mounted) return;
-        setGameData(gd);
-        setCommonFavorTags(favorTags);
-        setInventory(inv);
-        const found = list.find((p) => p.id === plannerStudentId) ?? null;
-        setPlannerStudent(found);
-        setError(found ? null : '해당 학생을 플래너에서 찾을 수 없습니다.');
-      } catch (e) {
-        console.error(e);
-        if (mounted) setError('데이터를 불러오지 못했습니다.');
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, [plannerStudentId, repo, reloadKey]);
+  /** 저장된 목표를 목록에도 반영 (부족분이 저장된 값 기준으로 다시 계산된다) */
+  const applyTargets = useCallback(
+    (id: string, targets: PlannerTargets) =>
+      setPlannerStudents((prev) => prev.map((p) => (p.id === id ? { ...p, targets } : p))),
+    [setPlannerStudents],
+  );
 
   const handleSaveTargets = useCallback(
     async (id: string, targets: PlannerTargets) => {
-      setPlannerStudent((prev) => (prev && prev.id === id ? { ...prev, targets } : prev));
+      applyTargets(id, targets);
       await repo.updateStudent(id, { targets });
     },
-    [repo],
+    [repo, applyTargets],
   );
 
   const handleRemove = async () => {
@@ -90,8 +67,9 @@ export default function PlannerStudentDetailPage() {
     if (!plannerStudent) return;
     if (!confirm('이 학생의 모든 목표를 초기 상태로 되돌리시겠습니까?')) return;
     try {
-      await repo.updateStudent(plannerStudent.id, { targets: DEFAULT_TARGETS });
-      setPlannerStudent({ ...plannerStudent, targets: DEFAULT_TARGETS });
+      const targets = defaultTargets();
+      await repo.updateStudent(plannerStudent.id, { targets });
+      applyTargets(plannerStudent.id, targets);
       setResetKey((k) => k + 1);
     } catch (e) {
       console.error(e);
@@ -101,22 +79,8 @@ export default function PlannerStudentDetailPage() {
 
   // 이 학생 단일의 필요 재료 (인연 권장 포함) → 공유 인벤토리와 비교한 부족분.
   const student = plannerStudent ? studentsData[String(plannerStudent.studentId)] ?? null : null;
-  const aggregate = useMemo(() => {
-    if (!plannerStudent) return null;
-    return aggregateAllWithBond(
-      [plannerStudent],
-      studentsData,
-      equipmentData,
-      itemsData,
-      inventory,
-      commonFavorTags,
-    );
-  }, [plannerStudent, studentsData, equipmentData, itemsData, inventory, commonFavorTags]);
-
-  const deficitReport = useMemo(() => {
-    if (!aggregate) return null;
-    return computeDeficit(aggregate.required, enrichInventoryWithSyntheticTotals(inventory));
-  }, [aggregate, inventory]);
+  const selected = useMemo(() => (plannerStudent ? [plannerStudent] : []), [plannerStudent]);
+  const { aggregate, deficitReport } = usePlannerDeficit(selected, gameData, inventory, commonFavorTags);
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -149,7 +113,7 @@ export default function PlannerStudentDetailPage() {
       ) : (
         <>
           <StudentCard
-            key={`${resetKey}-${reloadKey}`}
+            key={`${plannerStudent.id}-${resetKey}-${reloadKey}`}
             plannerStudent={plannerStudent}
             student={student}
             onSaveTargets={handleSaveTargets}
