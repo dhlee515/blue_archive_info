@@ -1,46 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
-import { AlertTriangle, ArrowLeft, Check, Copy, Plus, RefreshCw, Trash2, UserCog, UserPlus } from 'lucide-react';
-import {
-  TREASURY,
-  type MeetupExpense,
-  type MeetupExpenseCategory,
-  type MeetupLedger,
-  type MeetupLedgerData,
-  type MeetupLedgerStatus,
-  type MeetupParticipant,
-} from '@/types/meetup';
+import { AlertTriangle, ArrowLeft, Check, Copy, RefreshCw } from 'lucide-react';
+import type { MeetupLedger, MeetupLedgerData, MeetupLedgerStatus } from '@/types/meetup';
+import type { UserProfile } from '@/types/auth';
 import { MeetupRepository } from '@/repositories/meetupRepository';
-import NumberInput from '@/components/form/NumberInput';
 import { AppError } from '@/utils/AppError';
 import { useAuthStore, useIsAdmin } from '@/stores/authStore';
 import {
-  CATEGORY_LABELS,
-  EXPENSE_CATEGORIES,
   buildPublicSnapshot,
   buildShareText,
   computeSettlement,
-  expenseSharers,
   needsTreasurer,
   normalizePeriod,
   periodError,
   summaryText,
   transferTitle,
   validateLedger,
-  won,
 } from '../utils/meetupSettlement';
 import * as edits from '../utils/ledgerEdits';
+import ParticipantsSection from '../components/ledger/ParticipantsSection';
+import ExpensesSection from '../components/ledger/ExpensesSection';
+import { confirmSettlementTreasurerChange } from '../components/ledger/ledgerConfirms';
+import { errorRing, inputCls, smallBtn } from '../components/ledger/ledgerUi';
 import { BalanceList, SectionCard, SummaryGrid, TransferList } from '../components/SettlementSections';
 import MemberPickerModal from '../components/MemberPickerModal';
-import type { UserProfile } from '@/types/auth';
 
-const inputCls =
-  'p-2 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 dark:text-slate-100 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none disabled:opacity-60';
-const errorRing = 'ring-2 ring-red-400 dark:ring-red-500';
-const smallBtn =
-  'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50';
-
+/**
+ * 모임 장부 편집 화면 — 불러오기 · 미저장 판정 · 저장(낙관적 잠금) · 정산 완료 / 다시 열기 · 공개 링크 · 결과 카드.
+ * 참가자 · 지출 카드는 components/ledger 의 섹션, 장부 편집 규칙은 utils/ledgerEdits, 정산 계산은 utils/settlement.
+ */
 export default function MeetupLedgerPage() {
   const { id } = useParams<{ id: string }>();
   /** 편집 = 최고 관리자 + 이 모임의 총무. 그 외 (부관리자) 는 열람만 — RLS · 트리거도 동일 */
@@ -129,7 +118,6 @@ export default function MeetupLedgerPage() {
   /** 이 모임의 총무 본인 (최고 관리자가 아닐 때 의미) */
   const isLedgerTreasurer = !!userId && ledger.treasurerUserIds.includes(userId);
   const readOnly = !isAdmin && !isLedgerTreasurer;
-  const isTreasurerRow = (p: MeetupParticipant) => !!p.userId && treasurerIds.includes(p.userId);
   const locked = ledger.status === 'closed' || readOnly;
   // 저장 중에는 입력도 막는다 — 응답이 오면 화면 데이터를 저장된 값으로 바꾸므로, 그 사이 입력은 경고 없이 사라졌다
   const editLocked = locked || saving;
@@ -137,55 +125,19 @@ export default function MeetupLedgerPage() {
   const periodErr = periodError(startDate, endDate);
   const canSave = !saving && issues.length === 0 && title.trim() !== '' && !periodErr;
   const hasTreasurer = !!data.treasurerId;
-  /** 지출 = 이벤트 (고기 1차 · 노래방 2차 …) — 참가자 행에서 참석 칩으로도 보여 준다 */
-  const events = data.expenses;
-  const eventName = edits.eventName;
 
-  // 장부를 바꾸는 규칙은 utils/ledgerEdits (순수 함수 · 테스트). 여기서는 확인창과 상태 반영만.
+  // 장부를 바꾸는 규칙은 utils/ledgerEdits (순수 함수 · 테스트), 참가자 · 지출 편집은 components/ledger 의 섹션.
+  // 여기는 회원 선택 창 · 총무 임명 · 정산 완료 체크처럼 페이지 상태가 얽힌 것만.
   const update = (fn: (d: MeetupLedgerData) => MeetupLedgerData) => setData((d) => (d ? fn(d) : d));
 
-  // ── 참가자 ──
   const addMembers = (members: UserProfile[]) => update((d) => edits.addMembers(d, members));
-  /** ◉ 를 바꾸기 전 확인 — hub 정산 완료 기록은 그때 ◉ 기준 금액이라 새 ◉ 기준으로 다시 계산된다 */
-  const settledMarks = edits.settledMarkCount(data, result.transferMode);
-  const confirmTreasurerChange = () =>
-    settledMarks === 0 ||
-    confirm(
-      `정산 완료로 표시된 사람이 ${settledMarks}명 있습니다.\n` +
-        '◉ 정산 총무를 바꾸면 이미 완료한 송금의 받는 사람이 새 총무로 표시되고, 차액도 새 총무 기준으로 다시 계산됩니다.\n계속할까요?',
-    );
-  const chooseSettlementTreasurer = (pid: string) => {
-    if (data.treasurerId === pid || !confirmTreasurerChange()) return;
-    update((d) => edits.setSettlementTreasurer(d, pid));
-  };
   /** 총무 임명 (최고 관리자) — 총무 목록은 장부 밖(treasurer_user_ids), 참가자 추가 · ◉ 이동은 장부 안 */
   const applyTreasurers = (members: UserProfile[]) => {
     const ids = members.map((m) => m.id);
-    if (edits.settlementTreasurerMoves(data, ids) && !confirmTreasurerChange()) return;
+    if (edits.settlementTreasurerMoves(data, ids) && !confirmSettlementTreasurerChange(data, result.transferMode)) return;
     setTreasurerIds(ids);
     update((d) => edits.applyTreasurers(d, members));
   };
-  const updateParticipant = (pid: string, patch: Partial<MeetupParticipant>) =>
-    update((d) => edits.updateParticipant(d, pid, patch));
-  const removeParticipant = (pid: string) => {
-    const name = edits.participantName(data, pid);
-    const paidCount = edits.paidExpenseCount(data, pid);
-    const msg = paidCount > 0
-      ? `${name}: 이 참가자가 결제한 지출이 ${paidCount}건 있습니다.\n삭제하면 결제자가 '모임 통장'으로 바뀌고 분담 대상에서도 빠집니다. 삭제하시겠습니까?`
-      : `${name} 참가자를 삭제하시겠습니까?`;
-    if (!confirm(msg)) return;
-    update((d) => edits.removeParticipant(d, pid));
-  };
-
-  // ── 지출 ──
-  const addExpense = () => update((d) => edits.addExpense(d));
-  const updateExpense = (eid: string, patch: Partial<MeetupExpense>) =>
-    update((d) => edits.updateExpense(d, eid, patch));
-  const removeExpense = (e: MeetupExpense) => {
-    if (edits.expenseHasContent(e) && !confirm(`"${e.label.trim() || '이름 없는 지출'}" 지출을 삭제하시겠습니까?`)) return;
-    update((d) => edits.removeExpense(d, e.id));
-  };
-  const toggleAttend = (eid: string, pid: string) => update((d) => edits.toggleAttendance(d, eid, pid));
 
   // ── 정산 완료 체크 (hub 전용) ── 사람별 정산 표의 i 번째 = 참가자 i 번째
   const toggleSettled = (index: number) => {
@@ -400,212 +352,21 @@ export default function MeetupLedgerPage() {
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-4 md:gap-6 items-start">
         {/* 왼쪽: 입력 */}
         <fieldset disabled={editLocked} className="min-w-0 flex flex-col gap-4 md:gap-6 border-0 p-0 m-0">
-          {/* 참가자 */}
-          <SectionCard
-            title={`참가자 ${data.participants.length}명`}
-            right={<button type="button" onClick={() => setShowMemberPicker(true)} className={`${smallBtn} bg-teal-600 hover:bg-teal-700 text-white`}><UserPlus size={14} />회원 추가</button>}
-          >
-            <div className="flex flex-col gap-3">
-              {data.participants.length === 0 && (
-                <p className="text-sm text-gray-500 dark:text-slate-400">
-                  '회원 추가'에서 사이트 회원을 골라 참가자로 등록하세요. 가입하지 않은 사람은 먼저 가입을 안내하세요.
-                </p>
-              )}
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="font-medium text-gray-600 dark:text-slate-300">총무</span>
-                {treasurerIds.length === 0 ? (
-                  <span className="text-gray-400 dark:text-slate-500">미지정 — 최고 관리자만 편집할 수 있습니다</span>
-                ) : (
-                  treasurerIds.map((uid) => (
-                    <span key={uid} className="px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">
-                      {data.participants.find((p) => p.userId === uid)?.name ?? '(참가자 아님)'}
-                    </span>
-                  ))
-                )}
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => setShowTreasurerPicker(true)}
-                    className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-300 hover:underline ml-1"
-                  >
-                    <UserCog size={13} />총무 변경
-                  </button>
-                )}
-              </div>
-              {treasurerIssue && (
-                <p className="text-xs text-red-600 dark:text-red-400">정산 총무(◉ 정산)를 지정하세요.</p>
-              )}
-              {!readOnly && data.participants.length > 0 && (
-                <p className="text-xs text-gray-500 dark:text-slate-400">
-                  총무는 이 모임을 편집할 수 있고(임명 · 해제는 최고 관리자만), ◉ 정산은 송금을 받는 대표 총무입니다.
-                  총무를 참가자에서 빼려면 먼저 총무에서 해제하세요.
-                </p>
-              )}
-              {data.participants.map((p) => (
-                <div
-                  key={p.id}
-                  className={`flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 dark:border-slate-700 p-2 ${issueIds.has(p.id) ? errorRing : ''}`}
-                >
-                  {p.userId ? (
-                    <span className="flex-1 min-w-[7rem] flex items-center gap-1.5 px-1 text-sm font-medium text-gray-800 dark:text-slate-100">
-                      <span className="truncate">{p.name}</span>
-                      <span className="shrink-0 text-[10px] font-normal px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300">회원</span>
-                      {isTreasurerRow(p) && (
-                        <span className="shrink-0 text-[10px] font-normal px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">총무</span>
-                      )}
-                    </span>
-                  ) : (
-                    // 회원 연결 이전에 직접 입력한 참가자 (기존 데이터)
-                    <span className="flex-1 min-w-[7rem] flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={p.name}
-                        onChange={(e) => updateParticipant(p.id, { name: e.target.value })}
-                        placeholder="닉네임"
-                        className={`${inputCls} flex-1 min-w-0`}
-                      />
-                      <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-slate-400" title="회원 연결 기능 이전에 직접 입력한 참가자">비회원</span>
-                    </span>
-                  )}
-                  <label className="inline-flex items-center gap-1 text-xs text-gray-700 dark:text-slate-300" title="정산 전에 총무(모임 통장)에게 미리 낸 돈 — 정산 때 자기 부담에서 빠집니다">
-                    선입금
-                    <NumberInput
-                      value={p.prepaid}
-                      onChange={(n) => updateParticipant(p.id, { prepaid: n })}
-                      zeroAsEmpty
-                      placeholder="0"
-                      className={`${inputCls} w-24 text-right tabular-nums`}
-                    />
-                  </label>
-                  {/* ◉ 정산 = 송금 받는 대표 총무. 총무가 임명돼 있으면 총무 중에서만, 아니면(이전 장부) 최고 관리자가 아무나 */}
-                  {(treasurerIds.length === 0 || isTreasurerRow(p)) && (
-                    <label className="inline-flex items-center gap-1 text-xs text-gray-700 dark:text-slate-300" title="정산 송금을 받는 대표 총무">
-                      <input
-                        type="radio"
-                        name="treasurer"
-                        checked={data.treasurerId === p.id}
-                        disabled={treasurerIds.length === 0 && !isAdmin}
-                        onChange={() => chooseSettlementTreasurer(p.id)}
-                      />
-                      정산
-                    </label>
-                  )}
-                  <input
-                    type="text"
-                    value={p.memo}
-                    onChange={(e) => updateParticipant(p.id, { memo: e.target.value })}
-                    placeholder="메모 (비공개)"
-                    className={`${inputCls} flex-1 min-w-[8rem] text-xs`}
-                  />
-                  {/* 총무는 먼저 총무에서 해제해야 뺄 수 있음. 정산 총무(이전 장부)는 최고 관리자만 */}
-                  {!isTreasurerRow(p) && (isAdmin || p.id !== data.treasurerId) && (
-                    <button type="button" onClick={() => removeParticipant(p.id)} className="p-1.5 text-gray-400 hover:text-red-500" aria-label="참가자 삭제"><Trash2 size={16} /></button>
-                  )}
-                  {events.length > 0 && (
-                    <div className="basis-full flex flex-wrap items-center gap-1.5 text-xs text-gray-600 dark:text-slate-300">
-                      <span className="font-medium mr-0.5">참석</span>
-                      {events.map((e) => {
-                        const on = !e.absent.includes(p.id);
-                        return (
-                          <button
-                            key={e.id}
-                            type="button"
-                            aria-pressed={on}
-                            onClick={() => toggleAttend(e.id, p.id)}
-                            title={on ? '누르면 불참으로' : '누르면 참석으로'}
-                            className={`px-2 py-0.5 rounded-full border transition-colors ${on ? 'bg-teal-600 border-teal-600 text-white' : 'bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-600 text-gray-400 dark:text-slate-500 line-through'}`}
-                          >
-                            {eventName(e)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </SectionCard>
+          {/* 참가자 · 지출 (components/ledger) — 편집 규칙은 utils/ledgerEdits */}
+          <ParticipantsSection
+            data={data}
+            update={update}
+            treasurerIds={treasurerIds}
+            transferMode={result.transferMode}
+            isAdmin={isAdmin}
+            readOnly={readOnly}
+            issueIds={issueIds}
+            treasurerIssue={treasurerIssue}
+            onOpenMemberPicker={() => setShowMemberPicker(true)}
+            onOpenTreasurerPicker={() => setShowTreasurerPicker(true)}
+          />
 
-          {/* 지출 */}
-          <SectionCard
-            title={`지출 · 이벤트 ${data.expenses.length}건 · ${won(result.summary.totalExpense)}`}
-            right={<button type="button" onClick={addExpense} className={`${smallBtn} bg-teal-600 hover:bg-teal-700 text-white`}><Plus size={14} />지출</button>}
-          >
-            {data.expenses.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-slate-400">
-                고기 1차 · 노래방 2차 · 대관비처럼 쓴 돈을 추가하세요. 전원 참석으로 시작하니 안 간 사람만 빼면 되고, 간 사람끼리 똑같이 나눕니다.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {data.expenses.map((e) => (
-                  <div key={e.id} className={`flex flex-col gap-2 rounded-lg border border-gray-200 dark:border-slate-700 p-2 ${issueIds.has(e.id) ? errorRing : ''}`}>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={e.label}
-                        onChange={(ev) => updateExpense(e.id, { label: ev.target.value })}
-                        placeholder="항목 (예: 고기 1차)"
-                        className={`${inputCls} flex-1 min-w-0`}
-                      />
-                      <NumberInput value={e.amount} onChange={(n) => updateExpense(e.id, { amount: n })} zeroAsEmpty placeholder="금액" className={`${inputCls} w-28 text-right tabular-nums`} />
-                      <button type="button" onClick={() => removeExpense(e)} className="p-1.5 text-gray-400 hover:text-red-500" aria-label="지출 삭제"><Trash2 size={16} /></button>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
-                      <select value={e.category} onChange={(ev) => updateExpense(e.id, { category: ev.target.value as MeetupExpenseCategory })} className={inputCls}>
-                        {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
-                      </select>
-                      <label className="inline-flex items-center gap-1">
-                        결제
-                        <select value={e.paidBy} onChange={(ev) => updateExpense(e.id, { paidBy: ev.target.value })} className={inputCls}>
-                          <option value={TREASURY}>모임 통장</option>
-                          {data.participants.map((p) => <option key={p.id} value={p.id}>{p.name.trim() || '(이름 없음)'}</option>)}
-                        </select>
-                      </label>
-                    </div>
-                    {(() => {
-                      const n = expenseSharers(data, e).length;
-                      const absent = e.absent;
-                      return (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs text-gray-500 dark:text-slate-400 mr-1 tabular-nums">
-                            참석 {n}/{data.participants.length}명
-                            {n > 0 && e.amount > 0 && <> · 1인 {e.amount % n === 0 ? '' : '약 '}{won(Math.floor(e.amount / n))}</>}
-                          </span>
-                          {absent.length > 0 && (
-                            <button type="button" onClick={() => updateExpense(e.id, { absent: [] })} className="text-xs text-teal-700 dark:text-teal-300 hover:underline mr-1">
-                              전원 참석
-                            </button>
-                          )}
-                          {data.participants.map((p) => {
-                            const on = !absent.includes(p.id);
-                            return (
-                              <button
-                                key={p.id}
-                                type="button"
-                                aria-pressed={on}
-                                onClick={() => toggleAttend(e.id, p.id)}
-                                title={on ? '누르면 불참으로' : '누르면 참석으로'}
-                                className={`px-2 py-0.5 rounded-full text-xs border transition-colors ${on ? 'bg-teal-600 border-teal-600 text-white' : 'bg-white dark:bg-slate-800 border-gray-300 dark:border-slate-600 text-gray-400 dark:text-slate-500 line-through'}`}
-                              >
-                                {p.name.trim() || '(이름 없음)'}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      );
-                    })()}
-                    <input
-                      type="text"
-                      value={e.memo}
-                      onChange={(ev) => updateExpense(e.id, { memo: ev.target.value })}
-                      placeholder="메모 (비공개)"
-                      className={`${inputCls} text-xs`}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-          </SectionCard>
+          <ExpensesSection data={data} update={update} issueIds={issueIds} totalExpense={result.summary.totalExpense} />
 
           {/* 정산 설정 */}
           <SectionCard title="정산 설정">
