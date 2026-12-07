@@ -1,17 +1,18 @@
-import type { AuthUser, UserRole, UserProfile } from '@/types/auth';
+import type { AuthUser, SessionUser, UserRole, UserProfile } from '@/types/auth';
 import { supabase } from '@/lib/supabase';
 import { updateAuthUser } from '@/lib/supabaseRest';
 import { AppError } from '@/utils/AppError';
 
 export class AuthRepository {
   /**
-   * 이메일/비밀번호로 로그인합니다.
+   * 이메일/비밀번호로 로그인하고 세션 사용자를 돌려줍니다.
+   * 프로필(닉네임 · 역할)은 호출부(authStore)가 fetchAuthUser 로 따로 읽습니다 — 실패 처리 정책이 store 에 있기 때문.
    */
-  static async signIn(email: string, password: string): Promise<AuthUser> {
+  static async signIn(email: string, password: string): Promise<SessionUser> {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw new AppError('이메일 또는 비밀번호가 올바르지 않습니다.', 'API_ERROR', error);
 
-    return AuthRepository.fetchAuthUser(data.user.id, data.user.email);
+    return { id: data.user.id, email: data.user.email ?? '' };
   }
 
   /**
@@ -38,13 +39,12 @@ export class AuthRepository {
   }
 
   /**
-   * 현재 로그인된 사용자를 가져옵니다.
+   * 현재 세션의 사용자 id · 이메일 (프로필 조회 없음). 로그인 안 됐으면 null.
    */
-  static async getCurrentUser(): Promise<AuthUser | null> {
+  static async getSessionUser(): Promise<SessionUser | null> {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.user) return null;
-
-    return AuthRepository.fetchAuthUser(session.user.id, session.user.email);
+    return { id: session.user.id, email: session.user.email ?? '' };
   }
 
   /**
@@ -144,18 +144,30 @@ export class AuthRepository {
     if (error) throw new AppError('역할 변경에 실패했습니다.', 'API_ERROR', error);
   }
 
-  private static async fetchAuthUser(id: string, email?: string | null): Promise<AuthUser> {
-    const { data: profile } = await supabase
+  /**
+   * 세션 사용자의 프로필(닉네임 · 역할)을 읽어 AuthUser 를 만듭니다.
+   * - 조회 오류(네트워크 · 서버) → AppError `API_ERROR`. 예전에는 오류를 무시하고 `pending` 으로 만들어
+   *   일시적 오류에도 관리자가 승인 대기 취급됐다 → 처리(기존 정보 유지 · 재시도)는 authStore 가 정한다
+   * - 프로필 행 없음 → `pending` (가입 직후, 또는 RLS 가 행을 숨긴 경우)
+   * - `profiles.deleted_at` 있음 → AppError `UNAUTHORIZED` (유저 관리에서 비활성화된 계정)
+   */
+  static async fetchAuthUser(id: string, email: string): Promise<AuthUser> {
+    const { data: profile, error } = await supabase
       .from('profiles')
-      .select('nickname, role')
+      .select('nickname, role, deleted_at')
       .eq('id', id)
-      .single();
+      .maybeSingle();
+
+    if (error) throw new AppError('계정 정보를 불러오지 못했습니다.', 'API_ERROR', error);
+    if (profile?.deleted_at) {
+      throw new AppError('비활성화된 계정입니다. 관리자에게 문의하세요.', 'UNAUTHORIZED');
+    }
 
     return {
       id,
-      email: email ?? '',
-      nickname: profile?.nickname ?? '',
-      role: (profile?.role as UserRole) ?? 'pending',
+      email,
+      nickname: (profile?.nickname as string | undefined) ?? '',
+      role: (profile?.role as UserRole | undefined) ?? 'pending',
     };
   }
 }

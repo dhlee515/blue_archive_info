@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router';
 import { useAuthStore } from '@/stores/authStore';
+import { AppError } from '@/utils/AppError';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -23,8 +24,9 @@ export default function LoginPage() {
       // 오픈 리다이렉트 방지: 내부 경로(/ 시작, // 또는 /\ 제외)만 허용
       const safeRedirect = raw && /^\/(?![/\\])/.test(raw) ? raw : '/guide';
       navigate(safeRedirect, { replace: true });
-    } catch {
-      setError('이메일 또는 비밀번호가 올바르지 않습니다.');
+    } catch (err) {
+      // 비활성화된 계정은 그 사실을 알려 주고, 나머지는 기존 문구
+      setError(err instanceof AppError && err.code === 'UNAUTHORIZED' ? err.message : '이메일 또는 비밀번호가 올바르지 않습니다.');
     } finally {
       setLoading(false);
     }

@@ -11,6 +11,12 @@ export interface AuthUser {
   role: UserRole;
 }
 
+/** 로그인 세션의 사용자 (프로필 조회 전) */
+export interface SessionUser {
+  id: string;
+  email: string;
+}
+
 /** 관리자용 유저 목록 항목 */
 export interface UserProfile {
   id: string;
