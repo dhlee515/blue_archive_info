@@ -1,7 +1,7 @@
 # 감사 결과 수정 계획
 
 > 근거: [AUDIT_2026-12-03.md](AUDIT_2026-12-03.md) (항목 ID 는 그 문서 기준)
-> 작성: 2026-12-03 · 상태: **진행 중** — 1단계 구현 완료(수동 확인 · 커밋 대기, 2026-12-07). 결정은 추천안(D2 는 B)으로 진행
+> 작성: 2026-12-03 · 상태: **진행 중** — 1 · 2단계 커밋 완료(브랜치 `fix/audit-2026-12`, 2026-12-07 — 화면 수동 확인은 사용자 진행 중), 3단계 대기. 결정은 추천안(D2 는 B)으로 진행
 > **데스크탑 앱 관련 항목은 보류** (2026-12-07 사용자 결정): 1-1(R1), 2-6 의 R2, D1, D9
 
 ## 0. 요약
@@ -67,22 +67,25 @@
 
 ### 2단계 — 잘못 표시되는 기능
 
-#### 2-1. 엘레프 입력 — P2 · M
+#### 2-1. 엘레프 입력 — P2 · M — 구현됨
+- **참고**: 보유량 기준 목록은 페이지를 불러올 때만 정함(입력 중 0 을 치면 칸이 사라지지 않게). SchaleDB 에 엘레프 아이템이 없는 학생 2명(호시노(무장), 슈에링(수영복))은 칸을 만들 수 없음
 - **변경**
   - `service/planner/utils/inventoryCatalog.ts`: 인자에 엘레프로 보여 줄 학생 id 목록 추가 → `eleph` 그룹(키 = `String(studentId)`, SchaleDB items 에서 `Category: 'SecretStone'`, 이름 "○○의 엘레프") 생성. 머리 주석 정리
   - `service/planner/pages/InventoryPage.tsx`: 플래너 학생 목록을 불러와 D3 기준으로 id 목록을 만들어 전달
   - 이름·아이콘은 `getMaterialInfo` 가 items 에서 그대로 찾으므로 추가 작업 없음
 - **확인**: 성급 목표가 있는 학생의 엘레프가 인벤토리에 나오고, 입력하면 플래너 부족분이 줄어듦
 
-#### 2-2. YouTube 임베드 · 새 탭 링크 — G1 · S
+#### 2-2. YouTube 임베드 · 새 탭 링크 — G1 · S — 구현됨 (jsdom 으로 허용 · 차단 사례 확인)
 - **변경**: `utils/sanitizeHtml.ts` 신설 — DOMPurify 설정(`ADD_TAGS: ['iframe']`, 필요한 속성 추가) + 훅으로 iframe `src` 를 D4 허용 도메인만 남기고, `target` 이 있는 링크에 `rel="noopener noreferrer"` 강제. `GuideDetailPage.tsx:134`, `FreeViewer.tsx:31`, `rules/bodyFormat.ts:48` 이 이 함수를 쓰게 변경
 - **확인**: 에디터로 넣은 YouTube 가 가이드·자유 노트·규칙 본문에서 재생됨. 허용 외 도메인 iframe 을 DB 에 직접 넣으면 제거됨
 
-#### 2-3. 학생 스킬 라벨 — S1 · S
+#### 2-3. 학생 스킬 라벨 — S1 · S — 구현됨
+- **계획과 달라진 점**: 처리하지 않던 태그를 키 이름으로 남기는 대신 SchaleDB `localization` 의 공식 이름(`BuffName`)으로 치환(`<b:>` 도 같은 경로, 손 매핑은 대체용). 전체 283명 · 1,484개 스킬에서 남는 태그 없음 확인. EX 코스트가 레벨마다 다르면 "5→4" 로 표시, 설명 줄바꿈 표시
 - **변경**: `repositories/schaledbStudentRepository.ts` `SKILL_KEY_ORDER` 를 `Ex → EX`, `Public → Normal`, `GearPublic → Normal(+)`, `Passive → Passive`, `WeaponPassive → Passive(+)`, `ExtraPassive → Sub` 로 바꾸고 SchaleDB `Normal`(평타)은 제외. `StudentDetailPage.tsx` 라벨을 D5 대로. 처리하지 않는 설명 태그(`<d:…>`, `<c:…>`, `<s:…>`)는 꺾쇠 없이 키 이름만 남김
 - **확인**: 아루 상세 → 하드보일드 샷(EX) · 느와르 어택(기본) · 느와르 어택+(기본+) · 사장님의 위엄(강화) · 사장님의 위엄+(강화+) · 무법자의 길(서브)
 
-#### 2-4. 날짜 · 포인트 계산기 — C1, C2, C3, C5a, C5b · S
+#### 2-4. 날짜 · 포인트 계산기 — C1, C2, C3, C5a, C5b · S — 구현됨
+- **계획과 달라진 점**: 브라우저 시간대 대신 **한국 시간 고정**(`todayKst`). 예상 도달일은 "오늘도 하루로 센다"(남은 일수와 같은 기준) 로 맞춤 — 하루치면 오늘. 백업 파일 · 리세계 PNG 파일 이름의 날짜도 같은 함수로
 - **변경**
   - `utils/date.ts` 신설: `todayYmd()`(로컬 기준 `YYYY-MM-DD`), `parseYmd()`(로컬 자정 Date), `formatYmd()`
   - `repositories/eventRepository.ts`, `events/archetypes/pointAccumulation/pointAccumulation.ts`, `events/shared/EventHeader.tsx` 에서 `toISOString().slice(0,10)` · `new Date('YYYY-MM-DD')` 를 위 함수로 교체
@@ -90,14 +93,15 @@
   - `ReportCalcPage.tsx` 진행률 `Math.round` → `Math.floor` (C5a)
 - **확인**: PC 시계를 KST 00:30 으로 두고 종료 다음 날 이벤트가 "종료" 에 있음. 목표 달성 + 평균 0 → "✅ 가능", 예상 도달일 = 오늘
 
-#### 2-5. 인증 — G2, G3, G6 · M
+#### 2-5. 인증 — G2, G3, G6 · M — 구현됨
+- **확정한 동작 (2026-12-07)**: 새로고침 직후 프로필 조회 실패 → 1초 뒤 한 번 재시도 → 그래도 실패하면 `pending` + 상단 안내(`AuthNoticeBanner`). 로그인 중 재조회 실패 → 기존 정보 유지. `deleted_at` 이 있을 때만 로그아웃 + 안내(로그인 화면에서는 오류 문구로). 마이페이지에서 튕길 때는 `/login?redirect=/mypage`
 - **변경**
   - `service/auth/pages/MyPage.tsx`: `isLoading` 동안 로딩 표시, 끝난 뒤에만 `/login` 이동
   - `stores/authStore.ts`: `refreshUser()` 추가 → 닉네임 변경 후 `initialize()` 대신 호출 (G3)
   - `repositories/authRepository.ts` `fetchAuthUser`: `deleted_at` 도 조회(컬럼은 이미 있음 — 유저 관리가 사용 중), 조회 오류는 `AppError` 로 던짐 → `authStore` 가 D6 대로 처리(기존 사용자 유지 / 비활성 계정 로그아웃 + 안내). 단 `.single()` 의 "행 없음"(PGRST116 — 프로필이 없거나 RLS 가 비활성 행을 숨긴 경우)은 오류가 아니라 지금처럼 `pending` 으로 처리
 - **확인**: `/mypage` 새로고침 유지. 닉네임 변경 즉시 사이드바 반영. 비활성화한 테스트 계정 로그인 → 안내 후 로그아웃
 
-#### 2-6. 작은 수정 묶음 — S2, R2, G5a, S4a · S
+#### 2-6. 작은 수정 묶음 — S2, R2, G5a, S4a · S — 구현됨 (R2 제외)
 - `service/reroll/pages/RerollPage.tsx`: SchaleDB 실패 시 오류 문구 + 다시 시도 버튼 (S2)
 - ~~`components/Header/UpdateBadge.tsx`: `error` 상태에서도 클릭으로 다시 확인·설치 (R2)~~ — ⏸ 보류 (데스크탑)
 - `router/index.tsx`: `MainLayout` 안에 `path: '*'` → 404 페이지, 루트에 `errorElement` → 레이아웃 포함 오류 화면 (G5a)
