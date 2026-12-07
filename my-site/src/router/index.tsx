@@ -18,7 +18,6 @@ import RerollPage from '@/service/reroll/pages/RerollPage';
 import CultivationPlannerPage from '@/service/planner/pages/CultivationPlannerPage';
 import PlannerStudentDetailPage from '@/service/planner/pages/PlannerStudentDetailPage';
 import InventoryPage from '@/service/planner/pages/InventoryPage';
-import LabelPage from '@/service/label/pages/LabelPage';
 import AdminRoute, { EditorRoute, AuthRoute } from '@/components/guards/AdminRoute';
 import RouteErrorPage from '@/components/errors/RouteErrorPage';
 import NotFoundPage from '@/components/errors/NotFoundPage';
@@ -43,7 +42,11 @@ const MeetupManagePage = lazy(() => import('@/service/admin/pages/MeetupManagePa
 const MeetupLedgerPage = lazy(() => import('@/service/admin/pages/MeetupLedgerPage'));
 const MeetupSettlementViewPage = lazy(() => import('@/service/meetup/pages/MeetupSettlementViewPage'));
 
-const pageFallback = <div className="text-center py-12 text-gray-400 dark:text-slate-400">불러오는 중...</div>;
+// OCR 라벨링 · 진단 도구 — 개발 서버에서만 (저장이 vite.config.ts 의 dev 전용 미들웨어). 운영 빌드에서는
+// import.meta.env.DEV 가 false 로 바뀌어 라우트와 코드가 통째로 빠지고 /dev/label 은 NotFoundPage 가 된다.
+const LabelPage = import.meta.env.DEV ? lazy(() => import('@/service/label/pages/LabelPage')) : null;
+
+const pageFallback =<div className="text-center py-12 text-gray-400 dark:text-slate-400">불러오는 중...</div>;
 
 export const router = createBrowserRouter([
   {
@@ -134,10 +137,7 @@ export const router = createBrowserRouter([
             path: 'planner/inventory',
             element: <InventoryPage />,
           },
-          {
-            path: 'dev/label',
-            element: <LabelPage />,
-          },
+          ...(LabelPage ? [{ path: 'dev/label', element: <LabelPage /> }] : []),
           {
             path: 'login',
             element: <LoginPage />,
